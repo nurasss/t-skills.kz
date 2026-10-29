@@ -78,6 +78,12 @@ export const TEEN_V5_VERSION_IDS = {
   onboarding: "teen-onboarding-v1",
 } as const;
 
+export const TEEN_ENT_V9_VERSION_IDS = {
+  ...TEEN_V5_VERSION_IDS,
+  careerCatalog: "t-skills-teen-careers-ent-v9",
+  careerMatching: "teen-career-matching-ent-v9",
+} as const;
+
 export const TEEN_TRAIT_IDS = [  "curiosity",
   "strategic-thinking",
   "innovativeness",
@@ -141,6 +147,13 @@ export const TEEN_CAREER_REFERENCE_WEIGHT_NORM = Math.sqrt(5.25);
 export const TEEN_VALUE_FIT_BONUS = 0.15;
 export const TEEN_SUBJECT_BONUS = 0.1;
 
+/** Веса блоков алгоритма матчинга профессий ЕНТ v9 (сумма = 1.00). */
+export const TEEN_ENT_V9_WEIGHT_SUBJECTS = 0.35;
+export const TEEN_ENT_V9_WEIGHT_VALUES = 0.2;
+export const TEEN_ENT_V9_WEIGHT_TRAITS = 0.45;
+export const TEEN_ENT_V9_MAX_TRAIT_WEIGHT_SUM = 21;
+export const TEEN_ENT_V9_MAX_VALUE_POINTS = 6;
+
 /** Сколько топ-ценностей из ранжирования идёт в матчинг. */
 export const TEEN_VALUE_FIT_TOP = 3;
 
@@ -188,13 +201,28 @@ export type TeenStage2Question = {
   traitId: TeenTraitId;
 };
 
+export type TeenEntV9Profile = {
+  /** Основная профильная пара предметов ЕНТ (например, [math, informatics]). */
+  primaryPairs: TeenSubjectId[][];
+  /** Второстепенная пара предметов в скобках (например, [math, geography]). */
+  secondaryPairs: TeenSubjectId[][];
+  /** Нужные предметы (база). */
+  neededSubjects: TeenSubjectId[];
+  /** Полезные предметы (прикладные). */
+  usefulSubjects: TeenSubjectId[];
+  /** Профессии ТиПО (на базе 9/11 кл., без обязательной пары ЕНТ). */
+  isTipo: boolean;
+};
+
 export type TeenProfession = {
   id: string;
-  /** Веса −1..1 (в файле −2..+2, делится на 2 при импорте). */
+  /** Веса −1..1 в v1/v2 или 6..1 в ENT v9. */
   traitWeights: Partial<Record<TeenTraitId, number>>;
   subjectTags: TeenSubjectId[];
   valueFit: TeenValueId[];
   active: boolean;
+  /** Структурированные правила предметов для матчинга ЕНТ v9. */
+  entV9?: TeenEntV9Profile;
 };
 
 export type TeenOnboarding = {
@@ -203,3 +231,4 @@ export type TeenOnboarding = {
   /** 2–3 выбранных предмета. */
   subjects: TeenSubjectId[];
 };
+

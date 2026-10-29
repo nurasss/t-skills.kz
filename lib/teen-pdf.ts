@@ -5,7 +5,7 @@
 import { PDFDocument, PageSizes, rgb, type PDFDocument as PDFDoc, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 
-import { TEEN_SUBJECTS, TEEN_TRAIT_IDS, TEEN_V1_FIX_VERSION_IDS, TEEN_V1_VERSION_IDS, TEEN_V3_VERSION_IDS, TEEN_V4_VERSION_IDS, TEEN_V5_VERSION_IDS, TEEN_VALUES, TEEN_VERSION_IDS } from "@/lib/t-skills/teen/taxonomy";
+import { TEEN_ENT_V9_VERSION_IDS, TEEN_SUBJECTS, TEEN_TRAIT_IDS, TEEN_V1_FIX_VERSION_IDS, TEEN_V1_VERSION_IDS, TEEN_V3_VERSION_IDS, TEEN_V4_VERSION_IDS, TEEN_V5_VERSION_IDS, TEEN_VALUES, TEEN_VERSION_IDS } from "@/lib/t-skills/teen/taxonomy";
 import { teenRuntimeContent, type TeenRuntimeLocale } from "@/lib/t-skills/teen/runtime";
 import { TEEN_CAREER_CATALOG_V1, teenCareerEntry } from "@/lib/t-skills/teen/careers";
 import type { TeenReport } from "@/lib/t-skills/teen/report";
@@ -89,7 +89,10 @@ export function validateTeenReportPayload(value: unknown, locale: TeenRuntimeLoc
     : report.versions?.assessment === TEEN_V1_FIX_VERSION_IDS.assessment
       ? TEEN_V1_FIX_VERSION_IDS
       : report.versions?.assessment === TEEN_VERSION_IDS.assessment ? TEEN_VERSION_IDS
-        : report.versions?.assessment === TEEN_V5_VERSION_IDS.assessment ? TEEN_V5_VERSION_IDS
+        : report.versions?.assessment === TEEN_V5_VERSION_IDS.assessment
+          ? ((report.versions as { careerCatalog?: unknown })?.careerCatalog === TEEN_ENT_V9_VERSION_IDS.careerCatalog
+            ? TEEN_ENT_V9_VERSION_IDS
+            : TEEN_V5_VERSION_IDS)
         : report.versions?.assessment === TEEN_V4_VERSION_IDS.assessment ? TEEN_V4_VERSION_IDS
         : report.versions?.assessment === TEEN_V3_VERSION_IDS.assessment ? TEEN_V3_VERSION_IDS : null;
   if (!expectedVersions) throw new Error("TEEN_PDF:version:assessment");
@@ -152,26 +155,26 @@ const TEEN_PDF_STRINGS: Record<TeenPdfLocale, {
     coverTitle: "Куда тебе с твоими качествами",
     coverLead: (date) => `Персональная подборка направлений · ${date}`,
     important: "Важно",
-    coverNote: "Развивающий результат пилотного банка. Это не диагноз и не прогноз — а карта направлений, где твои качества раскрываются сильнее.",
+    coverNote: "Развивающий результат оценки T-Skills. Это не диагноз и не прогноз — а карта направлений, где твои качества раскрываются сильнее.",
     direction: (n) => `НАПРАВЛЕНИЕ ${n} ИЗ 5`,
     noDescription: "Описание уточняется.",
     traitsKicker: "ТВОИ КАЧЕСТВА",
     topTraits: "Топ-5 качеств",
     fullProfile: "Весь профиль (25 качеств, от сильных к менее выраженным)",
-    methodNote: "Границы: пилотный банк, веса профессий и бонусы — версия v1, калибровка продолжается. Подробности методики — на странице «Методология».",
+    methodNote: "Границы: оригинальная модель и веса профессий T-Skills. Подробности методики — на странице «Методология».",
     footer: "Развивающий профиль · не диагностика · не прогноз",
   },
   kk: {
     coverTitle: "Қасиеттеріңмен қайда барасың",
     coverLead: (date) => `Бағыттардың жеке іріктемесі · ${date}`,
     important: "Маңызды",
-    coverNote: "Пилоттық банктің дамытушы нәтижесі. Бұл диагноз да, болжам да емес — қасиеттерің жарқырай көрінетін бағыттар картасы.",
+    coverNote: "T-Skills бағалауының дамытушы нәтижесі. Бұл диагноз да, болжам да емес — қасиеттерің жарқырай көрінетін бағыттар картасы.",
     direction: (n) => `${n}-БАҒЫТ / 5`,
     noDescription: "Сипаттама нақтылануда.",
     traitsKicker: "СЕНІҢ ҚАСИЕТТЕРІҢ",
     topTraits: "Топ-5 қасиет",
     fullProfile: "Толық бейін (25 қасиет, мықтыдан әлсізге қарай)",
-    methodNote: "Шектеулер: пилоттық банк, мамандық салмақтары мен бонустар — v1 нұсқасы, калибрлеу жалғасуда. Әдістеме «Методология» бетінде.",
+    methodNote: "Шектеулер: T-Skills авторлық моделі және мамандықтар салмағы. Толық әдістеме «Методология» бетінде.",
     footer: "Дамытушы бейін · диагностика емес · болжам емес",
   },
 };

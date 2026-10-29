@@ -84,14 +84,17 @@ export async function sendTransactionalEmail(input: {
         html: htmlBody,
       }),
     });
-  } catch {
-    throw new EmailDeliveryError();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("resend_fetch_failed", { reason });
+    throw new EmailDeliveryError(reason);
   } finally {
     clearTimeout(timeout);
   }
   if (!response.ok) {
-    await response.text().catch(() => undefined);
-    throw new EmailDeliveryError();
+    const errorBody = await response.text().catch(() => "");
+    console.error("resend_response_error", { status: response.status, body: errorBody });
+    throw new EmailDeliveryError(`Resend HTTP ${response.status}`);
   }
   return { delivered: true };
 }
@@ -106,10 +109,15 @@ async function sendViaSmtp(input: {
 }) {
   const env = getRuntimeEnv();
   const { default: nodemailer } = await import("nodemailer");
+  const port = Number(env.SMTP_PORT ?? 25);
+  const secure = env.SMTP_SECURE === "true" || port === 465;
+  const user = env.SMTP_USER?.trim();
+  const pass = env.SMTP_PASS?.trim();
   const transporter = nodemailer.createTransport({
     host: env.SMTP_HOST?.trim() || "127.0.0.1",
-    port: Number(env.SMTP_PORT ?? 25),
-    secure: false,
+    port,
+    secure,
+    ...(user && pass ? { auth: { user, pass } } : {}),
     // Локальный relay (loopback/docker-bridge) со snakeoil-сертификатом:
     // шифрование оппортунистическое, проверку имени отключаем только здесь.
     tls: { rejectUnauthorized: false },
@@ -126,8 +134,11 @@ async function sendViaSmtp(input: {
       text: input.textBody,
       html: input.htmlBody,
     });
-  } catch {
-    throw new EmailDeliveryError();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const code = (error as { code?: string })?.code;
+    console.error("sendViaSmtp_failed", { reason, code });
+    throw new EmailDeliveryError(reason);
   } finally {
     transporter.close();
   }

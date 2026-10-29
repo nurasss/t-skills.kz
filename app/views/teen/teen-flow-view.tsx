@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { TeenOnboardingView } from "@/app/views/onboarding/teen-onboarding-view";
 import { teenRuntimeContent } from "@/lib/t-skills/teen/runtime";
 import { scoreTeenStage1, selectTeenStage2, teenTotalsForScoringVersion } from "@/lib/t-skills/teen/scoring";
-import { scoreTeenCareers } from "@/lib/t-skills/teen/matching";
+import { scoreTeenCareers, TEEN_CAREER_MATCHING_ENT_V9 } from "@/lib/t-skills/teen/matching";
 import { buildTeenReport, type TeenReport } from "@/lib/t-skills/teen/report";
 import { TEEN_UI, type TeenLocale } from "@/lib/t-skills/teen/ui-strings";
-import { TEEN_CAREER_CATALOG_V2, teenCareerCatalog, teenCareerEntry } from "@/lib/t-skills/teen/careers";
+import { TEEN_CAREER_CATALOG_ENT_V9, teenCareerCatalog, teenCareerEntry } from "@/lib/t-skills/teen/careers";
 import { traitDomainHex } from "@/lib/trait-domains";
-import { TEEN_V5_VERSION_IDS, type TeenOnboarding } from "@/lib/t-skills/teen/taxonomy";
+import { TEEN_ENT_V9_VERSION_IDS, TEEN_V5_VERSION_IDS, type TeenOnboarding } from "@/lib/t-skills/teen/taxonomy";
 import "@/app/views/teen/teen.css";
 
 // v5 swaps the sides of 14 pairs, so v4 drafts must not be replayed.
@@ -127,13 +127,14 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
     const items = content.items75.map((item) => ({ id: item.id, leftTraitId: item.leftTraitId, rightTraitId: item.rightTraitId }));
     return teenTotalsForScoringVersion(TEEN_V5_VERSION_IDS.scoring, items, state.answers75, stage2);
   }, [content, stage2Questions, state.answers75, state.stage2answers]);
+  const catalog = useMemo(() => teenCareerCatalog(TEEN_CAREER_CATALOG_ENT_V9, locale), [locale]);
   const ranked = useMemo(
-    () => (state.onboarding ? scoreTeenCareers(totalsAfterStage2, teenCareerCatalog(TEEN_CAREER_CATALOG_V2, locale), state.onboarding, TEEN_V5_VERSION_IDS.careerMatching) : []),
-    [totalsAfterStage2, locale, state.onboarding],
+    () => (state.onboarding ? scoreTeenCareers(totalsAfterStage2, catalog, state.onboarding, TEEN_CAREER_MATCHING_ENT_V9, stage1.totals) : []),
+    [totalsAfterStage2, catalog, state.onboarding, stage1.totals],
   );
   const report: TeenReport | null = useMemo(
-    () => (state.onboarding ? buildTeenReport(content, totalsAfterStage2, ranked, state.onboarding, 5, 5, TEEN_V5_VERSION_IDS, stage1.totals) : null),
-    [content, totalsAfterStage2, ranked, state.onboarding, stage1.totals],
+    () => (state.onboarding ? buildTeenReport({ ...content, professions: [...catalog] }, totalsAfterStage2, ranked, state.onboarding, 5, 5, TEEN_ENT_V9_VERSION_IDS, stage1.totals) : null),
+    [content, catalog, totalsAfterStage2, ranked, state.onboarding, stage1.totals],
   );
 
   if (!hydrated) return null;
@@ -295,7 +296,7 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
           <>
             <div className="ov-teen-careers">
               {report.careers.map((career, index) => {
-                const catalogEntry = teenCareerEntry(TEEN_CAREER_CATALOG_V2, career.professionId, locale);
+                const catalogEntry = teenCareerEntry(TEEN_CAREER_CATALOG_ENT_V9, career.professionId, locale);
                 const title = catalogEntry?.title ?? career.title;
                 const sphere = catalogEntry?.sphere ?? career.sphere;
                 const education = catalogEntry?.education ?? career.education;

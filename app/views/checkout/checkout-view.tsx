@@ -76,38 +76,36 @@ export function CheckoutView({ onNavigate, onCheckout, promoCode, onPromoCodeCha
 
         <SectionHeading
           level={1}
-          eyebrow={betaFree ? t.eBeta : t.ePay}
-          title={betaFree ? t.tBeta : t.tPay}
-          body={
-            betaFree ? t.bBeta : t.bPay
-          }
+          eyebrow={promoStatus?.freeAccess ? t.eBeta : t.ePay}
+          title={promoStatus?.freeAccess ? t.tBeta : t.tPay}
+          body={promoStatus?.freeAccess ? t.bBeta : t.bPay}
         />
 
         <div className="ov-two-col ov-checkout-grid">
           <article className="ov-card ov-checkout-card">
             <header className="ov-card-header">
               <h2 className="ov-card-title">T-Skills</h2>
-              <p className="ov-card-desc">{test?.assessmentVersion ?? "orbita30_ru_v2"} · pilot / unvalidated</p>
+              <p className="ov-card-desc">{test?.description ?? "75 парных сравнений 25 качеств и 8 ситуативных уточнений"}</p>
             </header>
 
             <ul className="ov-checkout-lines">
               <li><span>{t.lAssess}</span><strong>{t.vAccess}</strong></li>
               <li><span>{t.lResult}</span><strong>{t.vResult}</strong></li>
-              <li><span>{betaFree ? t.lMode : t.lPayType}</span><strong>{betaFree ? t.vPilot : t.vOnce}</strong></li>
+              <li><span>{t.lPayType}</span><strong>{t.vOnce}</strong></li>
             </ul>
 
             <div className="ov-checkout-total">
-              <span>{betaFree || promoStatus?.freeAccess ? t.tCost : t.tToPay(test?.currency ?? "—")}</span>
-              <strong>{betaFree || promoStatus?.freeAccess ? t.vFree : displayedPrice}</strong>
+              <span>{promoStatus?.freeAccess ? t.tCost : t.tToPay(test?.currency ?? "KZT")}</span>
+              <strong>{promoStatus?.freeAccess ? t.vFree : displayedPrice}</strong>
             </div>
 
             <button
               className="ov-btn ov-btn-primary ov-btn-block"
-              disabled={busy || (!betaFree && !checkoutAvailable && !promoStatus?.freeAccess)}
+              disabled={busy}
               onClick={onCheckout}
               type="button"
             >
-              {busy ? t.btnBusy : (betaFree || promoStatus?.freeAccess) ? t.btnBeta : checkoutAvailable ? t.btnPay : t.btnOff}
+              {busy ? t.btnBusy : promoStatus?.freeAccess ? t.btnBeta : t.btnPay}
               <ArrowRight />
             </button>
 

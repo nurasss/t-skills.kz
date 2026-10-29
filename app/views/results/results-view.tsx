@@ -8,7 +8,7 @@ import { useSiteLang } from "@/lib/site-lang";
 import { OB_STRINGS, RES_STRINGS } from "@/lib/site-strings";
 import { teenTraitName } from "@/lib/t-skills/teen/runtime";
 import { TEEN_CAREER_CATALOG_V1, teenCareerEntry } from "@/lib/t-skills/teen/careers";
-import { taxonomyForAssessmentVersion, traitDomainColorKey, traitDomainHex, type TraitTaxonomy } from "@/lib/trait-domains";
+import { domainOfTraitId, taxonomyForAssessmentVersion, traitDomainColorKey, traitDomainHex, type DomainCode, type TraitTaxonomy } from "@/lib/trait-domains";
 import { isTSkillsTeenVersion } from "@/lib/t-skills/versions";
 import { getTeenTraitInterpretation } from "@/lib/t-skills/teen/trait-interpretations";
 import type { TeenTraitId } from "@/lib/t-skills/teen/taxonomy";
@@ -108,7 +108,7 @@ export function ResultsView({ profile, report, provider, demo = false, onNavigat
               </button>
             </div>
           </div>
-          <ProfileStrip traits={ordered} t={t} nameOf={nameOf} taxonomy={taxonomy} />
+          <ContoursOverview traits={ordered} lang={lang} taxonomy={taxonomy} />
         </div>
       </header>
 
@@ -183,10 +183,14 @@ export function ResultsView({ profile, report, provider, demo = false, onNavigat
                 const sphere = catalogEntry?.sphere ?? entry.sphere;
                 const education = catalogEntry?.education ?? entry.education;
                 const hasDetails = [description, sphere, education].some((value) => typeof value === "string" && value.trim());
+                const isEntV9 = report.career?.versions?.careerMatching === "teen-career-matching-ent-v9";
+                const matchPercent = isEntV9 && typeof candidate.totalScore === "number"
+                  ? `${Math.round(candidate.totalScore * 100)}%`
+                  : null;
                 return <li key={`${title}-${index}`}>
                   <span className="ov-results-rank-num">{typeof candidate.rank === "number" ? candidate.rank : index + 1}</span>
                   <div className="ov-results-career-content">
-                    <span className="ov-results-rank-name">{title}</span>
+                    <span className="ov-results-rank-name">{title}{matchPercent ? ` — ${matchPercent}` : ""}</span>
                     {hasDetails ? <details className="ov-results-career-details">
                       <summary>{lang === "kk" ? "Бағыт туралы" : "О направлении"}</summary>
                       {typeof description === "string" && description.trim() ? <p>{description}</p> : null}
@@ -360,34 +364,91 @@ export function ResultsView({ profile, report, provider, demo = false, onNavigat
   );
 }
 
-function ProfileStrip({ traits, t, nameOf, taxonomy }: { traits: ScoreProfile["traits"]; t: (typeof RES_STRINGS)["ru"]; nameOf: (trait: ScoreProfile["traits"][number]) => string; taxonomy: TraitTaxonomy }) {
-  const width = 640;
-  const height = 64;
-  const gap = 4;
-  const barWidth = (width - gap * (traits.length - 1)) / traits.length;
+type ContourConfig = {
+  id: string;
+  domainCodes: DomainCode[];
+  color: string;
+  name: { ru: string; kk: string };
+  desc: { ru: string; kk: string };
+};
+
+const CONTOURS: readonly ContourConfig[] = [
+  {
+    id: "cognitive",
+    domainCodes: ["D1"],
+    color: "#8FA888",
+    name: { ru: "Когнитивный", kk: "Танымдық" },
+    desc: { ru: "Анализ и осмысление", kk: "Ойлау және талдау" },
+  },
+  {
+    id: "creative",
+    domainCodes: ["D2"],
+    color: "#7C93A8",
+    name: { ru: "Творческий", kk: "Шығармашылық" },
+    desc: { ru: "Создание и адаптация", kk: "Жаңа шешім табу" },
+  },
+  {
+    id: "execution",
+    domainCodes: ["D3", "D6"],
+    color: "#C79A5B",
+    name: { ru: "Волевой", kk: "Жігерлік" },
+    desc: { ru: "Действие и устойчивость", kk: "Істі орындау және табандылық" },
+  },
+  {
+    id: "communication",
+    domainCodes: ["D4", "D5"],
+    color: "#B78D97",
+    name: { ru: "Коммуникативный", kk: "Қарым-қатынас" },
+    desc: { ru: "Взаимодействие и влияние", kk: "Ынтымақтастық пен ықпал" },
+  },
+];
+
+function ContoursOverview({
+  traits,
+  lang,
+  taxonomy,
+}: {
+  traits: ScoreProfile["traits"];
+  lang: "ru" | "kk";
+  taxonomy: TraitTaxonomy;
+}) {
   return (
-    <div className="ov-results-strip" role="img" aria-label={t.stripAria(traits.length, traits.slice(0, 5).map(nameOf).join(", "))}>
-      <svg viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
-        {traits.map((trait, index) => {
-          const h = height * (0.35 + 0.65 * (trait.standardScore / 100));
-          const strong = index < 10;
+    <div className="ov-contours-overview" aria-label={lang === "kk" ? "4 негізгі бағыт теңгерімі" : "Баланс 4 контуров"}>
+      <div className="ov-contours-head">
+        <span className="ov-contours-eyebrow">
+          {lang === "kk" ? "4 негізгі контур теңгерімі" : "Баланс 4 контуров"}
+        </span>
+      </div>
+      <div className="ov-contours-grid">
+        {CONTOURS.map((c) => {
+          const contourTraits = traits.filter((trait) => {
+            const domain = domainOfTraitId(String(trait.code), taxonomy);
+            return domain && (c.domainCodes as readonly string[]).includes(domain);
+          });
+          const topCount = contourTraits.filter((t) => t.rank <= 10).length;
+          const avgScore = contourTraits.length > 0
+            ? Math.round(contourTraits.reduce((sum, t) => sum + t.standardScore, 0) / contourTraits.length)
+            : 50;
+
           return (
-            <rect
-              key={trait.code}
-              x={index * (barWidth + gap)}
-              y={height - h}
-              width={barWidth}
-              height={h}
-              rx={Math.min(3, barWidth / 2)}
-              fill={traitDomainHex(String(trait.code), taxonomy)}
-              opacity={strong ? 0.95 : 0.35}
-            />
+            <div key={c.id} className="ov-contour-card">
+              <div className="ov-contour-top">
+                <span className="ov-contour-indicator" style={{ background: c.color }} aria-hidden="true" />
+                <strong className="ov-contour-name">{c.name[lang]}</strong>
+                <span className="ov-contour-score">{avgScore}%</span>
+              </div>
+              <div className="ov-contour-track" aria-hidden="true">
+                <div className="ov-contour-fill" style={{ width: `${avgScore}%`, background: c.color }} />
+              </div>
+              <div className="ov-contour-bottom">
+                <span className="ov-contour-desc">{c.desc[lang]}</span>
+                <span className="ov-contour-tag">
+                  {lang === "kk" ? `${topCount} топ-10-да` : `${topCount} в топ-10`}
+                </span>
+              </div>
+            </div>
           );
         })}
-      </svg>
-      <div className="ov-results-strip-legend">
-        <span>{t.stripS}</span>
-        <span>{t.stripSt}</span>
       </div>
     </div>
   );

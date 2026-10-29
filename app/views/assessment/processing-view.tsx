@@ -23,11 +23,12 @@ export type ProcessingViewProps = {
   coreCount?: number;
 };
 
-export function ProcessingView({ status, onOpenResults, onRetry, profile, coreCount = 60 }: ProcessingViewProps) {
+export function ProcessingView({ status, onOpenResults, onRetry, profile, coreCount }: ProcessingViewProps) {
   const [lang] = useSiteLang();
   const t = PROC_STRINGS[lang];
+  const count = coreCount ?? profile?.coreAnswered ?? 75;
   const base: Array<[string, string]> = [
-    ["CORE_COMPLETE", t.coreDone(coreCount)],
+    ["CORE_COMPLETE", t.coreDone(count)],
     ["ADAPTIVE_GENERATING", t.gen],
     ["SCORING", t.scoring],
     ["REPORT_GENERATING", t.report],
@@ -60,7 +61,7 @@ export function ProcessingView({ status, onOpenResults, onRetry, profile, coreCo
           <div className="ov-processing-copy">
             <span className="ov-eyebrow">
               <span className="ov-status-dot" />
-              Job status · {status}
+              {t.statusLabel} · {t.statusNames[status] ?? status}
             </span>
             <h1>{t.title}</h1>
             <p>
@@ -74,7 +75,7 @@ export function ProcessingView({ status, onOpenResults, onRetry, profile, coreCo
                     {index < activeIndex ? <ProcCheck /> : index === activeIndex ? <span className="ov-processing-spinner" /> : null}
                   </span>
                   <span>
-                    <strong>{name}</strong>
+                    <strong>{t.stageNames[name] ?? name}</strong>
                     <small>{body}</small>
                   </span>
                 </li>
@@ -100,7 +101,7 @@ export function ProcessingView({ status, onOpenResults, onRetry, profile, coreCo
 
             {profile ? (
               <div className="ov-processing-signature">
-                score version · {profile.versions.scoring} · norm · {profile.versions.norms}
+                {t.calcVersion}: {profile.versions.scoring}
               </div>
             ) : null}
           </div>

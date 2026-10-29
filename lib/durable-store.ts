@@ -1027,8 +1027,8 @@ export async function validatePromoForViewer(input: {
   const runtimeEnv = getRuntimeEnv();
   const configuredCurrency = (runtimeEnv.ASSESSMENT_CURRENCY ?? "KZT").trim().toUpperCase();
   const currency = pricingRow?.currency ?? (promotion.currency || configuredCurrency || "KZT");
-  const baseAmount = Number(pricingRow?.amount_minor ?? runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "150000");
-  const amountMinor = Number.isSafeInteger(baseAmount) && baseAmount > 0 ? baseAmount : 150000;
+  const baseAmount = Number(pricingRow?.amount_minor ?? runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "1000000");
+  const amountMinor = Number.isSafeInteger(baseAmount) && baseAmount > 0 ? baseAmount : 1000000;
 
   let calculation;
   try {
@@ -1179,6 +1179,27 @@ export async function findOrderIdByPaymentId(providerPaymentId: string) {
   return row?.id ?? null;
 }
 
+export async function findOrderByCheckoutId(providerCheckoutId: string) {
+  const row = await ensureDatabase()
+    .prepare(`SELECT id, test_id, amount_minor, currency, status, provider, provider_checkout_id FROM orders WHERE provider_checkout_id = ? ORDER BY updated_at DESC LIMIT 1`)
+    .bind(providerCheckoutId)
+    .first<{ id: string; test_id: string; amount_minor: number; currency: string; status: string; provider: string; provider_checkout_id: string | null }>();
+  return row ?? null;
+}
+
+export async function getOrderForBccRedirect(orderId: string) {
+  const row = await ensureDatabase()
+    .prepare(
+      `SELECT o.id, o.user_id, o.test_id, o.amount_minor, o.currency, o.status, o.provider, o.provider_checkout_id, u.email
+       FROM orders o
+       LEFT JOIN users u ON u.id = o.user_id
+       WHERE o.id = ? LIMIT 1`,
+    )
+    .bind(orderId)
+    .first<{ id: string; user_id: string; test_id: string; amount_minor: number; currency: string; status: string; provider: string; provider_checkout_id: string | null; email: string | null }>();
+  return row ?? null;
+}
+
 export async function handlePaymentEvent(input: {
   providerEventId: string;
   eventType: string;
@@ -1208,13 +1229,14 @@ export async function handlePaymentEvent(input: {
     .first<PaymentOrderRow>();
   if (!order) throw new StoreError("ORDER_NOT_FOUND", 404);
 
+  const providerName = order.provider.trim().toLowerCase();
   let eventStatus = input.status;
   if (["REFUND_PENDING", "PARTIALLY_REFUNDED", "REFUNDED", "REFUND_FAILED"].includes(eventStatus)) {
     const refundAmount = input.amountMinor;
     const eventCurrency = input.currency?.trim().toUpperCase();
     const refundSnapshotValid =
-      order.provider.trim().toLowerCase() === "stripe" &&
-      (!input.providerPaymentId || input.providerPaymentId === order.provider_payment_id) &&
+      (providerName === "stripe" || providerName === "bcc") &&
+      (!input.providerPaymentId || !order.provider_payment_id || input.providerPaymentId === order.provider_payment_id) &&
       Number.isSafeInteger(refundAmount) &&
       (refundAmount ?? 0) > 0 &&
       (refundAmount ?? 0) <= order.amount_minor &&
@@ -1273,11 +1295,12 @@ export async function handlePaymentEvent(input: {
       .prepare(
         `INSERT INTO payment_events
           (id, order_id, provider, event_type, status, payload_hash, received_at)
-         VALUES (?, ?, 'stripe', ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           input.providerEventId,
           input.orderId,
+          providerName,
           input.eventType,
           eventStatus,
           input.payloadHash,
@@ -1317,10 +1340,10 @@ export async function handlePaymentEvent(input: {
         .prepare(
           `INSERT OR IGNORE INTO entitlements
             (id, order_id, user_id, test_id, grant_source, grant_reference, promo_code_id, campaign_id, status, created_at, revoked_at, expires_at)
-           SELECT ?, id, user_id, test_id, 'stripe', 'stripe:' || id, promo_code_id, campaign_id, 'ACTIVE', ?, NULL, NULL
+           SELECT ?, id, user_id, test_id, ?, ? || ':' || id, promo_code_id, campaign_id, 'ACTIVE', ?, NULL, NULL
            FROM orders WHERE id = ? AND status <> 'REFUNDED'`,
         )
-        .bind(entitlementId, timestamp, input.orderId),
+        .bind(entitlementId, providerName, providerName, timestamp, input.orderId),
       database
         .prepare(
           `INSERT OR IGNORE INTO campaign_members (id, campaign_id, user_id, entitlement_id, created_at)
@@ -1345,7 +1368,7 @@ export async function handlePaymentEvent(input: {
           `INSERT INTO telemetry_events (id, name, user_id, assessment_id, metadata_json, occurred_at)
            VALUES (?, ?, ?, NULL, ?, ?)`,
         )
-        .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: "stripe", status: input.status }), timestamp),
+        .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: providerName, status: input.status }), timestamp),
     );
   } else {
     if (eventStatus === "PAYMENT_FAILED") {
@@ -1383,7 +1406,7 @@ export async function handlePaymentEvent(input: {
             `INSERT INTO telemetry_events (id, name, user_id, assessment_id, metadata_json, occurred_at)
              VALUES (?, ?, ?, NULL, ?, ?)`,
           )
-            .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: "stripe", status: eventStatus, event_type: input.eventType }), timestamp),
+            .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: providerName, status: eventStatus, event_type: input.eventType }), timestamp),
       );
     }
   }

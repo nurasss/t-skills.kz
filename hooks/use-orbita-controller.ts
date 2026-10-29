@@ -100,7 +100,7 @@ export function useOrbitaController({
   };
   const [reportId, setReportId] = useState<string | undefined>(initialReportId);
   const [responses, setResponses] = useState<ResponseMap>({});
-  const [coreItems, setCoreItems] = useState<AssessmentItem[]>([...CORE60_BANK]);
+  const [coreItems, setCoreItems] = useState<AssessmentItem[]>(() => [...teenPairwiseItemsForAssessmentVersion(T_SKILLS_TEEN_VERSION_IDS.assessment)]);
   const [adaptiveQuestionSnapshots, setAdaptiveQuestionSnapshots] = useState<Array<GeneratedAdaptiveQuestion | AdaptiveQuestion>>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [adaptiveIndex, setAdaptiveIndex] = useState(0);
@@ -681,7 +681,15 @@ export function useOrbitaController({
   }, [view, phase, questionIndex, adaptiveIndex]);
 
   useEffect(() => {
-    if (view !== "checkout" && view !== "support" && view !== "account") return;
+    let cancelled = false;
+    void apiJson<PublicCatalog>("/api/catalog")
+      .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (view !== "checkout" && view !== "support" && view !== "account" && view !== "privacy" && view !== "terms" && view !== "methodology") return;
     let cancelled = false;
     void apiJson<PublicCatalog>("/api/catalog")
       .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
@@ -817,7 +825,7 @@ export function useOrbitaController({
     phase,
     reportId,
     questionIndex,
-    coreItemCount: coreItems.length,
+    coreItemCount: profile?.coreAnswered || (profile?.versions?.assessment ? coreItemsForVersion(profile.versions.assessment).length : coreItems.length),
     adaptiveIndex,
     adaptiveItems,
     activeItem,

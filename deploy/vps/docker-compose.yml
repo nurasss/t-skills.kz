@@ -4,6 +4,7 @@ services:
       context: ../..
       dockerfile: deploy/vps/Dockerfile
     image: t-skills:vps
+    container_name: tskills-app
     restart: unless-stopped
     env_file:
       - .env

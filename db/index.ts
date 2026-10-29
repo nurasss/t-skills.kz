@@ -5,6 +5,14 @@ export type OrbitaRuntimeEnv = {
   BUCKET?: R2Bucket;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  BCC_MERCHANT_ID?: string;
+  BCC_TERMINAL_ID?: string;
+  BCC_MERCH_NAME?: string;
+  BCC_MERCH_RN_ID?: string;
+  BCC_MAC_KEY?: string;
+  BCC_MAC_ALGO?: string;
+  BCC_GATEWAY_URL?: string;
+  BCC_MERCH_GMT?: string;
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
   OPENAI_BASE_URL?: string;
@@ -21,6 +29,9 @@ export type OrbitaRuntimeEnv = {
   EMAIL_PROVIDER?: string;
   SMTP_HOST?: string;
   SMTP_PORT?: string;
+  SMTP_USER?: string;
+  SMTP_PASS?: string;
+  SMTP_SECURE?: string;
   AUTH_SESSION_TTL_SECONDS?: string;
   AUTH_RATE_LIMIT_SECRET?: string;
   ASSESSMENT_PRICE_MINOR?: string;

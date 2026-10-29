@@ -605,6 +605,23 @@ header.ov-shell-header {
   margin-bottom: 20px;
 }
 
+.orbita-view .ov-consent-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.orbita-view .ov-consent-card-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
 /* ============================================================
  * ACCOUNT
  * ============================================================ */
@@ -881,6 +898,22 @@ header.ov-shell-header {
     grid-template-columns: 1fr;
     gap: 32px;
   }
+
+  .orbita-view .ov-method-index {
+    position: static;
+    top: auto;
+    padding-right: 0;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .orbita-view .ov-method-index nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    border-left: none;
+    padding-left: 0;
+  }
 }
 
 .orbita-view .ov-method-index {
@@ -994,6 +1027,34 @@ header.ov-shell-header {
   color: var(--text-secondary);
   line-height: 1.55;
   margin: 0;
+}
+
+.orbita-view .ov-method-formula-header {
+  margin: 20px 0 16px;
+  padding: 16px 20px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+}
+
+.orbita-view .ov-method-formula-header .ov-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--primary);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.orbita-view .ov-method-formula-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: -0.01em;
 }
 
 .orbita-view .ov-method-formula {
@@ -2547,7 +2608,126 @@ header.ov-shell-header {
   flex-wrap: wrap;
 }
 
-/* Полоса профиля: 25 шкал, топ-10 насыщенно */
+/* Баланс 4 контуров модели */
+.orbita-view .ov-contours-overview {
+  margin-top: 28px;
+  max-width: 840px;
+}
+
+.orbita-view .ov-contours-head {
+  margin-bottom: 12px;
+}
+
+.orbita-view .ov-contours-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.orbita-view .ov-contours-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .orbita-view .ov-contours-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .orbita-view .ov-contours-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+.orbita-view .ov-contour-card {
+  background: var(--bg-soft, #f7f9f8);
+  border: 1px solid var(--border, #e5e9e7);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orbita-view .ov-contour-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.orbita-view .ov-contour-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.orbita-view .ov-contour-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orbita-view .ov-contour-score {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.orbita-view .ov-contour-track {
+  width: 100%;
+  height: 5px;
+  background: var(--border, #e5e9e7);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.orbita-view .ov-contour-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.orbita-view .ov-contour-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.orbita-view .ov-contour-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.orbita-view .ov-contour-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-white, #ffffff);
+  border: 1px solid var(--border, #e5e9e7);
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* Полоса профиля (legacy) */
 .orbita-view .ov-results-strip {
   margin-top: 28px;
   max-width: 680px;

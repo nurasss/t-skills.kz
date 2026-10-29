@@ -75,7 +75,10 @@ export async function POST(request: Request) {
       });
     } catch (error) {
       if (!(error instanceof EmailDeliveryError)) throw error;
-      console.error("registration_email_delivery_failed", { error_code: "EMAIL_DELIVERY_FAILED" });
+      console.error("registration_email_delivery_failed", {
+        error_code: "EMAIL_DELIVERY_FAILED",
+        reason: error.message,
+      });
     }
     if (invite) {
       await database.prepare(`UPDATE auth_invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`).bind(Date.now(), invite.token_hash).run();

@@ -12,6 +12,7 @@ function methodTexts(lang: "ru" | "kk"): string[] {
     t.body,
     t.b1b, t.b2b, t.b3b, t.b3pre, t.b4b, t.b5t, t.b6b,
     t.normWarn,
+    t.formulaTitle,
     ...t.formula.flat(),
     ...t.quality.flat(),
     ...t.validation,
@@ -36,8 +37,9 @@ test("methodology keeps a coherent user explanation and substantive limits", () 
     assert.ok(t.formula.length === 3);
     // Questions, calculation and interpretation stay explained.
     assert.ok(t.b1b.length > 0 && t.b2b.length > 0 && t.b3b.length > 0);
-    // Substantive limitations stay: third-party marks, pilot status, no clinical/hiring use.
-    assert.ok(/Gallup/i.test(t.b6b));
+    // Substantive limitations stay: original model, no Gallup/CliftonStrengths branding, no clinical/hiring use.
+    assert.ok(!/Gallup/i.test(t.b6b));
+    assert.ok(!/CliftonStrengths/i.test(t.b6b));
     assert.ok(t.b6b.length > 100);
   }
   assert.ok(/клиническ|найм/i.test(METHOD_STRINGS.ru.b6b));
