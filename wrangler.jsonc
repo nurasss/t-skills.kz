@@ -68,7 +68,7 @@
         "REPORT_PROVIDER": "approved-library",
         "RETENTION_DRY_RUN": "true"
       },
-      "secrets": { "required": ["AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"] },
+      "secrets": { "required": ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"] },
       "d1_databases": [{
         "binding": "DB",
         "database_name": "orbita30-production",

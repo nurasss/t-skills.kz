@@ -39,10 +39,13 @@
 | Файлы | Cloudflare R2 `orbita30-production` (binding `BUCKET`) |
 | DNS | полностью на Cloudflare |
 | Cron | `0 2 * * *` — retention sweep (`RETENTION_DRY_RUN=true`) |
-| Текущая версия | `0864be0b-03d0-4b6b-9334-0b5cbf2cf8fc` (2026-12-11) |
-| Точка отката | `4c9b7eec-3b30-45b2-9a5f-529ac72d6163` (версия до 2026-12-11) |
+| Текущая версия | `e778a948-51d7-44d5-aeea-729d94384a93` (2026-12-11, с `EMAIL_FROM`) |
+| Точка отката | `12860c83-6e1c-4180-98c9-77b9ca6d1ff3` (создана `secret put RESEND_API_KEY`); раньше — `0864be0b`, `4c9b7eec` |
 
-Откат: `npx wrangler rollback 4c9b7eec-3b30-45b2-9a5f-529ac72d6163 --config wrangler.jsonc --env production`
+Откат: `npx wrangler rollback 12860c83-6e1c-4180-98c9-77b9ca6d1ff3 --config wrangler.jsonc --env production`
+
+`wrangler secret put` сам создаёт новую версию Worker — после него текущая
+версия в таблице меняется.
 
 Есть ещё env `staging` (Worker `orbita-30-staging`, свои D1/R2) — сейчас не
 используется активно.
@@ -331,9 +334,15 @@ npx wrangler deployments status --config wrangler.jsonc --env production
 - В D1 прода был **1 пользователь** (владелец), 0 тестов, 0 отчётов.
 
 ### 1) Почта — блокер №1 (без неё никто не завершит регистрацию)
-Статус: в Resend (аккаунт владельца) добавлен домен `t-skills.kz`, регион
-**Ireland (eu-west-1)**, Return-Path `send`, трекинг выключен; статус
-**Pending — Checking DNS**. Дальше:
+Статус (2026-12-11, вечер): **почта работает** — домен `t-skills.kz` в
+Resend Verified, секрет `RESEND_API_KEY` задан, задеплоена версия `e778a948`
+с `EMAIL_FROM`, письмо подтверждения регистрации доходит. `RESEND_API_KEY`
+возвращён в `secrets.required` production (п.8). **Осталось:** п.2–3 ниже —
+дубли DKIM `resend._domainkey` и `_dmarc` в DNS ещё есть (проверено по
+авторитетному NS), из-за них письма могут попадать в спам. Исходный план:
+
+Регион Resend **Ireland (eu-west-1)**, Return-Path `send` (MX
+`feedback.forge.rmta.net`), трекинг выключен.
 1. В Resend нажать **Auto configure** (Cloudflare) — добавит MX/TXT для
    `send.t-skills.kz` и DKIM `resend._domainkey`.
 2. В DNS уже есть **старая** TXT `resend._domainkey.t-skills.kz` (от прежнего
@@ -354,8 +363,9 @@ npx wrangler deployments status --config wrangler.jsonc --env production
 `Resolve-DnsName _dmarc.t-skills.kz -Type TXT -Server 1.1.1.1`.
 
 ### 2) Второй администратор
-Его e-mail уже в секрете, но аккаунта ещё нет. После регистрации письмо
-подтверждения не придёт, пока не настроен Resend. Если пользователь
+Его e-mail уже в секрете, но аккаунта ещё нет. Почта работает, поэтому
+ему достаточно зарегистрироваться и подтвердить e-mail по письму. Если письмо
+всё же не дойдёт и пользователь
 подтвердит, что человек зарегистрировался **сам**, можно подтвердить e-mail
 вручную (иначе любой, кто первым зарегистрирует этот адрес, станет админом):
 
