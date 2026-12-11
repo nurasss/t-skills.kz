@@ -19,13 +19,15 @@ export function contentSecurityPolicy(nonce?: string) {
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    "form-action 'self' https://checkout.stripe.com",
+    // BCC gateways listen on non-default ports (e.g. test3ds.bcc.kz:5445), and a
+    // CSP host source without a port matches only :443.
+    "form-action 'self' https://checkout.stripe.com https://3dsecure.bcc.kz https://3dsecure.bcc.kz:* https://test3ds.bcc.kz https://test3ds.bcc.kz:* https://pay.bcc.kz",
     `script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    "connect-src 'self' https://api.stripe.com",
-    "frame-src 'self' https://checkout.stripe.com",
+    "connect-src 'self' https://api.stripe.com https://3dsecure.bcc.kz https://test3ds.bcc.kz",
+    "frame-src 'self' https://checkout.stripe.com https://3dsecure.bcc.kz https://test3ds.bcc.kz",
     "worker-src 'self' blob:",
   ].join("; ");
 }

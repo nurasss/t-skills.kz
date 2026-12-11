@@ -97,10 +97,11 @@ test("published Teen client flow completes the versioned 75+clarification path a
   await expect(page.getByRole("heading", { name: "Направления, где твои качества раскрываются сильнее" })).toBeVisible();
   await expect(page.locator(".ov-teen-career-card")).toHaveCount(5);
 
-  const pdfResponse = page.waitForResponse((response) => response.url().endsWith("/api/teen/pdf"));
+  // The PDF is rendered in the browser; only the static fonts are fetched.
+  const fontResponse = page.waitForResponse((response) => response.url().endsWith("/fonts/Roboto_400Regular.ttf"));
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Скачать PDF" }).click();
-  expect((await pdfResponse).status()).toBe(200);
+  expect((await fontResponse).status()).toBe(200);
   expect((await download).suggestedFilename()).toBe("t-skills-teen-report.pdf");
   expect(pageErrors).toEqual([]);
 });

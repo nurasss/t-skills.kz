@@ -121,6 +121,7 @@ export function OrbitaViewRouter({ controller }: { controller: OrbitaController 
         onBegin={beginAssessment}
         onBack={() => go("account")}
         onPrivacy={() => go("privacy")}
+        onTerms={() => go("terms")}
       />
     );
   }
@@ -254,6 +255,7 @@ function LazyConsent(props: {
   onBegin: () => void;
   onBack: () => void;
   onPrivacy: () => void;
+  onTerms: () => void;
 }) {
   return <ConsentView {...props} />;
 }

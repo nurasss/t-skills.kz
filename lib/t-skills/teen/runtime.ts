@@ -29,7 +29,7 @@ import {
   type TeenTraitId,
   type TeenValueId,
 } from "@/lib/t-skills/teen/taxonomy";
-import { teenVersionIdsForAssessment, T_SKILLS_TEEN_V1_FIX_VERSION_IDS, T_SKILLS_TEEN_V1_VERSION_IDS, T_SKILLS_TEEN_V3_VERSION_IDS, T_SKILLS_TEEN_V4_VERSION_IDS, T_SKILLS_TEEN_V5_VERSION_IDS, T_SKILLS_TEEN_VERSION_IDS } from "@/lib/t-skills/versions";
+import { teenVersionIdsForAssessment, T_SKILLS_TEEN_V1_FIX_VERSION_IDS, T_SKILLS_TEEN_V1_VERSION_IDS, T_SKILLS_TEEN_V3_VERSION_IDS, T_SKILLS_TEEN_V4_VERSION_IDS, T_SKILLS_TEEN_V5_VERSION_IDS, T_SKILLS_TEEN_V6_VERSION_IDS, T_SKILLS_TEEN_VERSION_IDS } from "@/lib/t-skills/versions";
 import { TEEN_CAREER_CATALOG_V1, TEEN_CAREER_CATALOG_V2, teenCareerCatalog } from "@/lib/t-skills/teen/careers";
 import { teenResponseQuality, type TeenQualityInput } from "@/lib/t-skills/profile-adapter";
 import bundleRu from "@/lib/t-skills/teen/content.v1.json";
@@ -213,7 +213,7 @@ export function teenTotalsToProfile(
   totals: TeenStage1Totals,
   adaptiveAnswered: number,
   quality: TeenQualityInput = {},
-  versions: typeof T_SKILLS_TEEN_V5_VERSION_IDS | typeof T_SKILLS_TEEN_V4_VERSION_IDS | typeof T_SKILLS_TEEN_V3_VERSION_IDS | typeof T_SKILLS_TEEN_VERSION_IDS | typeof T_SKILLS_TEEN_V1_VERSION_IDS | typeof T_SKILLS_TEEN_V1_FIX_VERSION_IDS = T_SKILLS_TEEN_V5_VERSION_IDS,
+  versions: typeof T_SKILLS_TEEN_V6_VERSION_IDS | typeof T_SKILLS_TEEN_V5_VERSION_IDS | typeof T_SKILLS_TEEN_V4_VERSION_IDS | typeof T_SKILLS_TEEN_V3_VERSION_IDS | typeof T_SKILLS_TEEN_VERSION_IDS | typeof T_SKILLS_TEEN_V1_VERSION_IDS | typeof T_SKILLS_TEEN_V1_FIX_VERSION_IDS = T_SKILLS_TEEN_V5_VERSION_IDS,
 ): ScoreProfile {
   const names = CONTENT_V4.ru.traitNames;
   const tieBreak = versions.scoring === TEEN_SCORING_V3 ? stage1For(quality.answers ?? {}, versions.assessment).totals : undefined;

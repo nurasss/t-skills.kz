@@ -6,6 +6,7 @@ import {
   TEEN_SUBJECTS,
   TEEN_TRAIT_IDS,
   TEEN_VALUES,
+  type TeenEntV9Profile,
   type TeenPairwiseItem,
   type TeenProfession,
   type TeenStage2Question,
@@ -44,6 +45,35 @@ export function applyTeenPairSideLayout(bundle: TeenContentBundle, swapQuestionN
 
 function assertInList(value: string, list: readonly string[], what: string): void {
   if (!list.includes(value)) throw new Error(`TEEN_CONTENT:${what}:${value}`);
+}
+
+function parseEntV9Profile(raw: unknown, professionId: string): TeenEntV9Profile | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const profile = raw as {
+    primaryPairs?: unknown;
+    secondaryPairs?: unknown;
+    neededSubjects?: unknown;
+    usefulSubjects?: unknown;
+    isTipo?: unknown;
+  };
+  const parseSubjectList = (items: unknown, tag: string): TeenSubjectId[] =>
+    Array.isArray(items)
+      ? items.map((s) => {
+          assertInList(String(s), TEEN_SUBJECTS, `${tag}:${professionId}`);
+          return String(s) as TeenSubjectId;
+        })
+      : [];
+  const parsePairList = (pairs: unknown, tag: string): TeenSubjectId[][] =>
+    Array.isArray(pairs)
+      ? pairs.map((pair) => parseSubjectList(pair, tag))
+      : [];
+  return {
+    primaryPairs: parsePairList(profile.primaryPairs, "entV9Primary"),
+    secondaryPairs: parsePairList(profile.secondaryPairs, "entV9Secondary"),
+    neededSubjects: parseSubjectList(profile.neededSubjects, "entV9Needed"),
+    usefulSubjects: parseSubjectList(profile.usefulSubjects, "entV9Useful"),
+    isTipo: Boolean(profile.isTipo),
+  };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,12 +120,12 @@ export function parseTeenContentBundle(raw: any): TeenContentBundle {
 
   const professions = (raw.professions ?? []).map((entry: {
     id: string; title: string; sphere: string; klimovType: string; education: string; description: string;
-    traitWeights: Record<string, number>; subjectTags: string[]; valueFit: string[];
+    traitWeights: Record<string, number>; subjectTags: string[]; valueFit: string[]; entV9?: unknown;
   }) => {
     const traitWeights: Partial<Record<TeenTraitId, number>> = {};
     for (const [traitId, weight] of Object.entries(entry.traitWeights ?? {})) {
       assertInList(traitId, TEEN_TRAIT_IDS, "weight");
-      if (typeof weight !== "number" || weight < -1 || weight > 1) throw new Error(`TEEN_CONTENT:weight:${entry.id}:${traitId}`);
+      if (typeof weight !== "number" || weight < -1 || weight > 6) throw new Error(`TEEN_CONTENT:weight:${entry.id}:${traitId}`);
       traitWeights[traitId as TeenTraitId] = weight;
     }
     const subjectTags = (entry.subjectTags ?? []).map((subject) => {
@@ -106,10 +136,12 @@ export function parseTeenContentBundle(raw: any): TeenContentBundle {
       assertInList(value, TEEN_VALUES, "valueFit");
       return value as TeenValueId;
     });
+    const entV9 = parseEntV9Profile(entry.entV9, String(entry.id));
     return {
       id: String(entry.id), title: String(entry.title ?? ""), sphere: String(entry.sphere ?? ""),
       klimovType: String(entry.klimovType ?? ""), education: String(entry.education ?? ""),
       description: String(entry.description ?? ""), traitWeights, subjectTags, valueFit, active: true,
+      ...(entV9 ? { entV9 } : {}),
     };
   });
   if (professions.length === 0) throw new Error("TEEN_CONTENT:professions:empty");

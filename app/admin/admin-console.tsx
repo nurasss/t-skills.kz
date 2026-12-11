@@ -11,16 +11,27 @@ import { AssessmentSafety, ReportVersions, SystemSettingsPanel } from "./ops-pan
 type Props = { viewer: Viewer; permissions: string[] };
 
 const NAV = [
-  ["Overview", "overview", "dashboard.read"], ["Sales", "orders", "orders.read"], ["Sales", "promos", "promos.read"], ["Sales", "campaigns", "campaigns.read"], ["Sales", "entitlements", "entitlements.read"],
-  ["Users", "users", "users.read"], ["Content", "content", "content.read"], ["Content", "pricing", "pricing.read"], ["Career", "careers", "careers.read"],
-  ["Assessment", "assessment", "assessment.read"], ["Assessment", "reports", "assessment.read"], ["Analytics", "analytics", "analytics.read"], ["System", "audit", "audit.read"], ["System", "system", "settings.read"],
+  ["Overview", "overview", "dashboard.read"],
+  ["Sales", "orders", "orders.read"],
+  ["Sales", "promos", "promos.read"],
+  ["Sales", "campaigns", "campaigns.read"],
+  ["Sales", "entitlements", "entitlements.read"],
+  ["Sales", "pricing", "pricing.read"],
+  ["Users", "users", "users.read"],
+  ["Content", "content", "content.read"],
+  ["Career", "careers", "careers.read"],
+  ["Assessment", "assessment", "assessment.read"],
+  ["Assessment", "reports", "assessment.read"],
+  ["Analytics", "analytics", "analytics.read"],
+  ["System", "audit", "audit.read"],
+  ["System", "system", "settings.read"],
 ] as const;
 
 const NAV_RU: Record<string, string> = {
   Overview: "Обзор", Sales: "Продажи", Users: "Пользователи", Content: "Контент",
   Career: "Карьера", Assessment: "Оценка", Analytics: "Аналитика", System: "Система",
   overview: "Обзор", orders: "Заказы", promos: "Промокоды", campaigns: "Кампании",
-  entitlements: "Доступы", users: "Пользователи", content: "Контент", pricing: "Цены",
+  entitlements: "Доступы", pricing: "Цена теста", users: "Пользователи", content: "Контент",
   careers: "Профессии", assessment: "Оценка", reports: "Отчёты", analytics: "Аналитика",
   audit: "Аудит-лог", system: "Система",
 };
@@ -739,10 +750,194 @@ function Reports({ canRetry }: { canRetry: boolean }) {
 
 function Pricing({ canManage }: { canManage: boolean }) {
   const resource = useResource("/api/admin/pricing");
-  const [form, setForm] = useState({ test_id: "t-skills", name: "T-Skills", amount_minor: "150000", currency: "KZT", reason: "" });
-  const current = records(resource.data).find((row) => row.test_id === form.test_id);
+  const productsList = records(resource.data);
+  const current = productsList.find((row) => row.test_id === "t-skills") || productsList[0];
+
+  const currentAmountMinor = usageNum(current?.amount_minor) ?? 1000000;
+  const currentAmountTenge = Math.round(currentAmountMinor / 100);
+  const currentCurrency = str(current, "currency", "KZT");
   const expectedUpdatedAt = usageNum(current?.updated_at) ?? 0;
-  return <div className={styles.stack}><Panel title="Реестр цен" eyebrow="СНИМКИ ЗАКАЗОВ">{canManage ? <div className={styles.formGrid}><input value={form.test_id} onChange={(e) => setForm({ ...form, test_id: e.target.value })} aria-label="ID теста" /><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Название" /><input type="number" value={form.amount_minor} onChange={(e) => setForm({ ...form, amount_minor: e.target.value })} aria-label="Сумма (минор)" /><input value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} aria-label="Валюта" /><input placeholder="Причина" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} aria-label="Причина" />{form.reason ? <Mutation label="Сохранить цену" endpoint="/api/admin/pricing" method="PATCH" payload={{ ...form, amount_minor: Number(form.amount_minor), expected_updated_at: expectedUpdatedAt }} confirmation="Изменить цену только для новых заказов?" onDone={resource.refresh} /> : null}</div> : <p className={styles.actionHint}>Доступ только к просмотру цен. Изменение требует pricing.manage.</p>}<Table data={records(resource.data)} columns={["test_id", "name", "amount_minor", "currency", "updated_at", "versions"]} labels={{ test_id: "Тест", name: "Название", amount_minor: "Сумма (минор)", currency: "Валюта", updated_at: "Обновлён", versions: "Версии" }} loading={resource.loading} /></Panel></div>;
+
+  const [customPriceTenge, setCustomPriceTenge] = useState<string | null>(null);
+  const priceTenge = customPriceTenge !== null ? customPriceTenge : String(currentAmountTenge);
+  const targetTenge = Number(priceTenge) || 0;
+  const targetMinor = Math.round(targetTenge * 100);
+
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const versions = (Array.isArray(current?.versions) ? (current.versions as JsonRecord[]) : [])
+    .filter((v: unknown): v is JsonRecord => typeof v === "object" && v !== null && "version" in v && (v as JsonRecord).version !== null)
+    .sort((a, b) => Number(b.version ?? 0) - Number(a.version ?? 0));
+
+  async function handleSavePrice(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!targetTenge || targetTenge < 1) {
+      setError("Укажите корректную стоимость теста в тенге (больше 0).");
+      return;
+    }
+    if (!reason.trim()) {
+      setError("Укажите причину изменения цены (обязательно для журнала аудита).");
+      return;
+    }
+    if (!window.confirm(`Установить цену ${targetTenge.toLocaleString("ru-RU")} ₸ (${targetMinor} тиын) для теста T-Skills?`)) {
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      await apiJson("/api/admin/pricing", {
+        method: "PATCH",
+        body: JSON.stringify({
+          test_id: "t-skills",
+          name: "T-Skills",
+          amount_minor: targetMinor,
+          currency: "KZT",
+          expected_updated_at: expectedUpdatedAt,
+          reason: reason.trim(),
+        }),
+      });
+      setSuccess(`Цена теста успешно изменена на ${targetTenge.toLocaleString("ru-RU")} ₸.`);
+      setReason("");
+      setCustomPriceTenge(null);
+      resource.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось обновить цену.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.stack}>
+      <Panel title="Цена теста T-Skills" eyebrow="УПРАВЛЕНИЕ ТАРИФОМ">
+        <div className={styles.metricGrid}>
+          <Metric label="Текущая цена теста" value={`${current ? currentAmountTenge.toLocaleString("ru-RU") : "10 000"} ₸`} />
+          <Metric label="Валюта" value={currentCurrency} />
+          <Metric label="Статус" value={str(current, "status", "ACTIVE")} />
+          <Metric label="Последнее обновление" value={current?.updated_at ? formatDate(current.updated_at) : "По умолчанию"} />
+        </div>
+      </Panel>
+
+      <Panel title="Изменить стоимость теста" eyebrow="ТАРИФИКАЦИЯ НОВЫХ ЗАКАЗОВ">
+        {canManage ? (
+          <form onSubmit={handleSavePrice} className={styles.editor}>
+            {error ? <div className={styles.error}>{error}</div> : null}
+            {success ? <div className={styles.notice}>{success}</div> : null}
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div>
+                <label className={styles.actionHint} style={{ display: "block", marginBottom: 4, fontWeight: 700 }}>
+                  Цена теста в тенге (₸):
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="100"
+                  placeholder="Например: 10000"
+                  value={priceTenge}
+                  onChange={(e) => {
+                    setCustomPriceTenge(e.target.value);
+                    setError(null);
+                    setSuccess(null);
+                  }}
+                  disabled={busy}
+                  required
+                />
+                <span className={styles.actionHint} style={{ display: "block", marginTop: 4 }}>
+                  {targetTenge > 0 ? `К оплате на сайте: ${targetTenge.toLocaleString("ru-RU")} ₸ (${targetMinor} тиын)` : "Введите сумму в тенге"}
+                </span>
+              </div>
+
+              <div>
+                <label className={styles.actionHint} style={{ display: "block", marginBottom: 4, fontWeight: 700 }}>
+                  Валюта расчёта:
+                </label>
+                <input value="KZT (Казахстанский тенге)" disabled style={{ background: "#f5f5f5" }} />
+              </div>
+            </div>
+
+            <div style={{ marginTop: 8 }}>
+              <label className={styles.actionHint} style={{ display: "block", marginBottom: 4, fontWeight: 700 }}>
+                Причина изменения цены (для аудита):
+              </label>
+              <input
+                type="text"
+                placeholder="Например: Установка цены 10 000 тенге"
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setError(null);
+                }}
+                disabled={busy}
+                required
+              />
+            </div>
+
+            <div className={styles.actionRow} style={{ marginTop: 12 }}>
+              <button type="submit" className={styles.primaryButton} disabled={busy}>
+                {busy ? "Сохранение…" : `Сохранить цену ${targetTenge > 0 ? targetTenge.toLocaleString("ru-RU") + " ₸" : ""}`}
+              </button>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                disabled={busy}
+                onClick={() => {
+                  setCustomPriceTenge(null);
+                  setReason("");
+                  setError(null);
+                  setSuccess(null);
+                }}
+              >
+                Сбросить
+              </button>
+            </div>
+            <p className={styles.actionHint}>
+              * Новая цена будет применяться ко всем новым заказам на чекауте и в платёжных шлюзах (Банк ЦентрКредит / Stripe).
+            </p>
+          </form>
+        ) : (
+          <p className={styles.actionHint}>Доступ только к просмотру цен. Изменение требует права pricing.manage.</p>
+        )}
+      </Panel>
+
+      <Panel title="История версий цены" eyebrow="ЖУРНАЛ ИЗМЕНЕНИЙ">
+        {versions.length > 0 ? (
+          <div className={styles.tableWrap}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Версия</th>
+                  <th>Стоимость</th>
+                  <th>Валюта</th>
+                  <th>Статус</th>
+                  <th>Дата изменения</th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((ver, idx) => (
+                  <tr key={idx}>
+                    <td><strong>v{str(ver, "version")}</strong></td>
+                    <td>{((usageNum(ver.amountMinor) ?? 0) / 100).toLocaleString("ru-RU")} ₸</td>
+                    <td>{str(ver, "currency", "KZT")}</td>
+                    <td><StatusPill value={str(ver, "status")} /></td>
+                    <td>{ver.createdAt ? formatDate(ver.createdAt) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className={styles.actionHint}>История версий пока пуста или цена установлена по умолчанию.</p>
+        )}
+      </Panel>
+    </div>
+  );
 }
 
 const CAREER_FIELD_RU: Record<string, string> = {

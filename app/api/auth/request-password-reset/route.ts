@@ -37,7 +37,10 @@ export async function POST(request: Request) {
         });
       } catch (error) {
         if (!(error instanceof EmailDeliveryError)) throw error;
-        console.error("password_reset_email_delivery_failed", { error_code: "EMAIL_DELIVERY_FAILED" });
+        console.error("password_reset_email_delivery_failed", {
+          error_code: "EMAIL_DELIVERY_FAILED",
+          reason: error.message,
+        });
       }
     }
     return NextResponse.json({ ok: true, message: em.genericReset }, { headers: { "Cache-Control": "no-store" } });

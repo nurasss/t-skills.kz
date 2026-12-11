@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { getRuntimeEnv } from "@/db";
 import { errorResponse } from "@/lib/api-response";
-import { PaymentProviderError, processStripeWebhook } from "@/lib/payment-provider";
+import { PaymentProviderError, processBccWebhook, processStripeWebhook } from "@/lib/payment-provider";
 import { readRequestText, RequestBodyTooLargeError } from "@/lib/request-validation";
 
 export async function POST(request: Request) {
@@ -14,13 +15,19 @@ export async function POST(request: Request) {
     if (error instanceof RequestBodyTooLargeError) return NextResponse.json({ error: "PAYLOAD_TOO_LARGE" }, { status: 413, headers: { "Cache-Control": "no-store" } });
     return NextResponse.json({ error: "INVALID_BODY" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
+  const stripeSignature = request.headers.get("stripe-signature");
+  const configuredProvider = (getRuntimeEnv().PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
+  const useBcc = !stripeSignature && (configuredProvider === "bcc" || /(?:^|&|\b)P_SIGN=/i.test(payload));
   try {
-    const result = await processStripeWebhook(payload, request.headers.get("stripe-signature"));
+    const result = useBcc
+      ? await processBccWebhook(payload)
+      : await processStripeWebhook(payload, stripeSignature);
     return NextResponse.json(result, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error instanceof PaymentProviderError && error.code === "STRIPE_SIGNATURE_INVALID") {
+    if (error instanceof PaymentProviderError && (error.code === "STRIPE_SIGNATURE_INVALID" || error.code === "BCC_SIGNATURE_INVALID")) {
       return NextResponse.json({ error: error.code }, { status: 400, headers: { "Cache-Control": "no-store" } });
     }
     return errorResponse(error);
   }
 }
+

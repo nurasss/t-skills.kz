@@ -444,7 +444,6 @@ function Methodology({ t, qualities }: { t: LandingStrings; qualities: readonly 
           ))}
         </div>
         <div className="ev-qualities">
-          <h3>{t.methQualities}</h3>
           <ul>
             {qualities.map((q, i) => (
               <li key={q.name} title={q.description}>

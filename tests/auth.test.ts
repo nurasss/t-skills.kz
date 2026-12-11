@@ -3,19 +3,61 @@ import { test } from "node:test";
 
 import { constantTimeTokenEqual, isLocalAuthEnvironment, safeReturnTo, shouldUseSecureSessionCookie } from "@/lib/auth-utils";
 import { buildAuthActionUrl } from "@/lib/auth-links";
-import { hashPassword, passwordHashPolicy, validatePassword, verifyPassword } from "@/lib/password";
+import { hashPasswordProof, passwordHashPolicy, validatePassword, verifyCredential } from "@/lib/password";
+import { derivePasswordProof, PASSWORD_PROOF_ITERATIONS } from "@/lib/password-proof";
 
-test("password policy hashes with a salted server-side KDF and rejects malformed credentials", async () => {
-  const password = "correct horse battery staple";
-  const encoded = await hashPassword(password);
-  assert.equal(passwordHashPolicy.algorithm, "pbkdf2-sha256");
-  assert.equal(passwordHashPolicy.iterations, 600_000);
-  assert.match(encoded, /^pbkdf2-sha256\$v1\$600000\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
-  assert.equal(await verifyPassword(password, encoded), true);
-  assert.equal(await verifyPassword("wrong password", encoded), false);
-  assert.equal(await verifyPassword(password, "not-a-password-hash"), false);
+const EMAIL = "Student@T-Skills.kz";
+const PASSWORD = "correct horse battery staple";
+
+test("client password proof uses 600k PBKDF2, is salted by normalized e-mail and is deterministic", async () => {
+  assert.equal(PASSWORD_PROOF_ITERATIONS, 600_000);
+  assert.equal(passwordHashPolicy.clientIterations, 600_000);
+  const proof = await derivePasswordProof(EMAIL, PASSWORD);
+  assert.match(proof, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(await derivePasswordProof(" student@t-skills.kz ", PASSWORD), proof);
+  assert.notEqual(await derivePasswordProof("other@t-skills.kz", PASSWORD), proof);
+  assert.notEqual(await derivePasswordProof(EMAIL, "another long password"), proof);
+});
+
+test("server stores a salted digest of the proof and verifies it cheaply", async () => {
+  const proof = await derivePasswordProof(EMAIL, PASSWORD);
+  const encoded = await hashPasswordProof(proof);
+  assert.equal(passwordHashPolicy.algorithm, "proof-sha256");
+  assert.match(encoded, /^proof-sha256\$v1\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(await hashPasswordProof(proof), encoded, "random server salt per hash");
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, encoded), { valid: true, upgrade: false });
+  const wrongProof = await derivePasswordProof(EMAIL, "wrong password value");
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof: wrongProof }, encoded), { valid: false, upgrade: false });
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, "not-a-password-hash"), { valid: false, upgrade: false });
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, null), { valid: false, upgrade: false });
+  await assert.rejects(() => hashPasswordProof("not-a-proof"), /PASSWORD_PROOF_INVALID/);
   assert.equal(validatePassword("short"), "Пароль должен содержать минимум 12 символов.");
-  assert.equal(validatePassword(password), null);
+  assert.equal(validatePassword(PASSWORD), null);
+});
+
+test("legacy server-side PBKDF2 hashes still verify and are flagged for upgrade", async () => {
+  const salt = new Uint8Array(16).fill(7);
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(PASSWORD), { name: "PBKDF2" }, false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100_000, hash: "SHA-256" }, material, 256));
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+  const legacy = `pbkdf2-sha256$v1$100000$${b64(salt)}$${b64(bits)}`;
+  const proof = await derivePasswordProof(EMAIL, PASSWORD);
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, legacy), { valid: true, upgrade: true });
+  assert.deepEqual(await verifyCredential({ password: "wrong password value", proof }, legacy), { valid: false, upgrade: false });
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof: "bad" }, legacy), { valid: false, upgrade: false });
+  assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, legacy.replace("$100000$", "$50000$")), { valid: false, upgrade: false });
+});
+
+test("VPS-era 600k hashes ask for a password reset on Workers instead of failing silently", async () => {
+  const proof = await derivePasswordProof(EMAIL, PASSWORD);
+  const vpsHash = `pbkdf2-sha256$v1$600000$${"A".repeat(22)}$${"B".repeat(43)}`;
+  const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Cloudflare-Workers" }, configurable: true });
+  try {
+    assert.deepEqual(await verifyCredential({ password: PASSWORD, proof }, vpsHash), { valid: false, upgrade: false, resetRequired: true });
+  } finally {
+    if (original) Object.defineProperty(globalThis, "navigator", original);
+  }
 });
 
 test("redirect targets remain same-origin and token comparisons are length-safe", () => {

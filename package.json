@@ -33,6 +33,10 @@
     "test:browser": "playwright test tests/browser/csp.spec.ts",
     "test:pdf-visual": "node --import tsx --loader ./scripts/ttf-inline-loader.mjs scripts/pdf-visual-fixtures.ts && node scripts/pdf-visual-qa.mjs",
     "test:e2e": "node scripts/e2e-smoke.mjs",
+    "test:bcc-local": "node scripts/bcc-local-smoke.mjs",
+    "ci:verify": "node scripts/ci/local-ci.mjs verify",
+    "ci:deploy": "node scripts/ci/local-ci.mjs deploy",
+    "ci:watch": "node scripts/ci/local-ci.mjs watch",
     "test:beta": "node scripts/beta-smoke.mjs",
     "test:backup": "node scripts/backup-restore-smoke.mjs",
     "test:retention-plan": "node scripts/retention-query-plan.mjs",
@@ -49,8 +53,6 @@
     "release:verify": "node scripts/verify-release.mjs"
   },
   "dependencies": {
-    "@expo-google-fonts/lora": "^0.4.2",
-    "@expo-google-fonts/roboto": "^0.4.3",
     "@pdf-lib/fontkit": "^1.1.1",
     "drizzle-orm": "0.45.2",
     "lucide-react": "^1.46.0",

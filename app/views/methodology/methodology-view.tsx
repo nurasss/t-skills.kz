@@ -73,6 +73,10 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
               <p>
                 {t.b2b}
               </p>
+              <div className="ov-method-formula-header">
+                <span className="ov-eyebrow">{lang === "kk" ? "Есептеу моделі" : "Модель расчёта"}</span>
+                <h3 className="ov-method-formula-title">{t.formulaTitle}</h3>
+              </div>
               <div className="ov-method-formula">
                 {t.formula.map(([label, value, hint]) => (
                   <div key={label}>

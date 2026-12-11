@@ -5,6 +5,7 @@ export type PdfDownloadGrant = {
   reportId: string;
   userId: string;
   expiresAt: number;
+  locale?: "ru" | "kk";
 };
 
 const GRANT_TTL_SECONDS = 5 * 60;
@@ -35,11 +36,11 @@ async function getKey(secret: string) {
   );
 }
 
-export async function createPdfDownloadToken(reportId: string, userId: string) {
+export async function createPdfDownloadToken(reportId: string, userId: string, locale: "ru" | "kk" = "ru") {
   const secret = signingSecret();
   if (!secret) throw new Error("PDF_SIGNING_SECRET_MISSING");
   const expiresAt = Math.floor(Date.now() / 1000) + GRANT_TTL_SECONDS;
-  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ reportId, userId, expiresAt })));
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ reportId, userId, expiresAt, locale })));
   const signature = await crypto.subtle.sign("HMAC", await getKey(secret), new TextEncoder().encode(payload));
   return { token: `${payload}.${base64Url(new Uint8Array(signature))}`, expiresAt };
 }

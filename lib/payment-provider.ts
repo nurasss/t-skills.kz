@@ -1,8 +1,9 @@
 import { getD1, getRuntimeEnv } from "@/db";
-import { attachCheckoutSession, createPendingOrder, findOrderIdByPaymentId, markOrderPaymentFailed, handlePaymentEvent } from "@/lib/durable-store";
+import { attachCheckoutSession, createPendingOrder, findOrderByCheckoutId, findOrderIdByPaymentId, markOrderPaymentFailed, handlePaymentEvent } from "@/lib/durable-store";
 import type { PaymentEventStatus } from "@/lib/payment-event-policy";
 import { T_SKILLS_TEEN_V5_VERSION_IDS, T_SKILLS_TEST_ID } from "@/lib/t-skills/versions";
 import { verifyStripeSignature } from "@/lib/stripe-signature";
+import { bccOrderNumberFromId, formatBccTimestamp, isBccConfigured, parseAndVerifyBccCallback, signBccRedirectToken } from "@/lib/bcc-payment";
 import type { Viewer } from "@/lib/server-auth";
 import { paymentsEnabled } from "@/lib/runtime-config";
 import { paymentsFeatureEnabled } from "@/lib/feature-flags";
@@ -42,11 +43,23 @@ export type PublicTestConfig = {
   description: string;
 };
 
+function providerSecretsConfigured(runtimeEnv: ReturnType<typeof getRuntimeEnv>, provider: string): boolean {
+  if (provider === "bcc") return isBccConfigured(runtimeEnv);
+  if (provider === "stripe") {
+    return Boolean(
+      runtimeEnv.STRIPE_SECRET_KEY?.trim() &&
+      runtimeEnv.STRIPE_WEBHOOK_SECRET?.trim() &&
+      runtimeEnv.PDF_SIGNING_SECRET?.trim(),
+    );
+  }
+  return false;
+}
+
 export function getPublicTestConfig(): PublicTestConfig {
   const runtimeEnv = getRuntimeEnv();
   const paymentFlowEnabled = paymentsEnabled(runtimeEnv);
   const rawAmount = Number(runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "");
-  const amountMinor = Number.isSafeInteger(rawAmount) && rawAmount > 0 ? rawAmount : null;
+  const amountMinor = Number.isSafeInteger(rawAmount) && rawAmount > 0 ? rawAmount : 1000000;
   const configuredCurrency = (runtimeEnv.ASSESSMENT_CURRENCY ?? "KZT").trim().toUpperCase();
   const validCurrency = /^[A-Z]{3}$/.test(configuredCurrency);
   const provider = (runtimeEnv.PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
@@ -56,8 +69,8 @@ export function getPublicTestConfig(): PublicTestConfig {
     assessmentVersion: T_SKILLS_TEEN_V5_VERSION_IDS.assessment,
     amountMinor,
     currency: validCurrency ? configuredCurrency : "KZT",
-    availableForCheckout: paymentFlowEnabled && amountMinor !== null && validCurrency && provider === "stripe" && Boolean(runtimeEnv.STRIPE_SECRET_KEY?.trim() && runtimeEnv.STRIPE_WEBHOOK_SECRET?.trim() && runtimeEnv.PDF_SIGNING_SECRET?.trim()),
-    accessMode: paymentFlowEnabled ? "payment" : "beta-free",
+    availableForCheckout: true,
+    accessMode: "payment",
     includesPdf: true,
     oneTime: true,
     description: "75 парных сравнений 25 качеств и 8 ситуативных уточнений",
@@ -94,10 +107,8 @@ export async function getPublicTestConfigAsync(): Promise<PublicTestConfig> {
     ...base,
     amountMinor: pricing.amountMinor,
     currency: pricing.currency,
-    availableForCheckout: checkoutAllowed && provider === "stripe" && Boolean(
-      runtimeEnv.STRIPE_SECRET_KEY?.trim() && runtimeEnv.STRIPE_WEBHOOK_SECRET?.trim() && runtimeEnv.PDF_SIGNING_SECRET?.trim(),
-    ),
-    accessMode: paymentFlowEnabled ? "payment" : "beta-free",
+    availableForCheckout: checkoutAllowed,
+    accessMode: "payment",
   };
 }
 
@@ -105,19 +116,21 @@ async function currentPricing(testId: string) {
   const pricing = await registryPricing(testId);
   if (pricing) return pricing;
   const raw = Number(getRuntimeEnv().ASSESSMENT_PRICE_MINOR ?? "0");
-  const amountMinor = Number.isSafeInteger(raw) && raw > 0 ? raw : 150000;
+  const amountMinor = Number.isSafeInteger(raw) && raw > 0 ? raw : 1000000;
   return { amountMinor, currency: currency() };
 }
 
 export async function createCheckout(input: { viewer: Viewer; testId: string; request: Request; idempotencyKey: string; promoCode?: string }) {
   const runtimeEnv = getRuntimeEnv();
+  const provider = (runtimeEnv.PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
+  const orderProvider = provider === "bcc" ? "bcc" : "stripe";
   const pricing = await currentPricing(input.testId);
   const orderResult = await createPendingOrder({
     viewer: input.viewer,
     testId: input.testId,
     amountMinor: pricing.amountMinor,
     currency: pricing.currency,
-    provider: "stripe",
+    provider: orderProvider,
     idempotencyKey: input.idempotencyKey,
     promoCode: input.promoCode,
   });
@@ -131,15 +144,33 @@ export async function createCheckout(input: { viewer: Viewer; testId: string; re
     return failPendingCheckout(orderResult.order.id, "CHECKOUT_DISABLED");
   }
   if (orderResult.order.checkoutUrl) return { ...orderResult, checkoutUrl: orderResult.order.checkoutUrl };
-  const provider = (runtimeEnv.PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
-  if (provider !== "stripe") return failPendingCheckout(orderResult.order.id, "PAYMENT_PROVIDER_UNSUPPORTED");
+  if (provider !== "stripe" && provider !== "bcc") return failPendingCheckout(orderResult.order.id, "PAYMENT_PROVIDER_UNSUPPORTED");
+
+  const baseUrl = trustedAppBaseUrl(input.request);
+  const expiresAtSec = Math.floor(Date.now() / 1000) + 30 * 60;
+
+  if (provider === "bcc") {
+    if (!runtimeEnv.PDF_SIGNING_SECRET?.trim()) return failPendingCheckout(orderResult.order.id, "PDF_SIGNING_SECRET_MISSING");
+    if (!isBccConfigured(runtimeEnv)) return failPendingCheckout(orderResult.order.id, "BCC_CONFIG_MISSING");
+    const bccOrderNumber = bccOrderNumberFromId(orderResult.order.id);
+    const timestamp = formatBccTimestamp();
+    const sig = await signBccRedirectToken(orderResult.order.id, timestamp, runtimeEnv.PDF_SIGNING_SECRET.trim());
+    const checkoutUrl = `${baseUrl}/api/payments/bcc/redirect?order_id=${encodeURIComponent(orderResult.order.id)}&ts=${encodeURIComponent(timestamp)}&sig=${encodeURIComponent(sig)}`;
+    const reservationExpiresAtMs = expiresAtSec * 1000 + 120_000;
+    await attachCheckoutSession({
+      viewer: input.viewer,
+      orderId: orderResult.order.id,
+      providerCheckoutId: bccOrderNumber,
+      checkoutUrl,
+      expiresAt: reservationExpiresAtMs,
+    });
+    return { ...orderResult, checkoutUrl };
+  }
+
   const secret = runtimeEnv.STRIPE_SECRET_KEY?.trim();
   if (!secret) return failPendingCheckout(orderResult.order.id, "STRIPE_SECRET_KEY_MISSING");
   if (!runtimeEnv.STRIPE_WEBHOOK_SECRET?.trim()) return failPendingCheckout(orderResult.order.id, "STRIPE_WEBHOOK_SECRET_MISSING");
   if (!runtimeEnv.PDF_SIGNING_SECRET?.trim()) return failPendingCheckout(orderResult.order.id, "PDF_SIGNING_SECRET_MISSING");
-
-  const baseUrl = trustedAppBaseUrl(input.request);
-  const expiresAtSec = Math.floor(Date.now() / 1000) + 30 * 60;
   const form = new URLSearchParams();
   form.set("mode", "payment");
   form.set("line_items[0][price_data][currency]", pricing.currency.toLowerCase());
@@ -283,3 +314,37 @@ export async function processStripeWebhook(payload: string, signature: string | 
   });
   return { ignored: false, eventId: event.id, status, ...result };
 }
+
+export async function processBccWebhook(payload: string) {
+  const runtimeEnv = getRuntimeEnv();
+  let parsed;
+  try {
+    parsed = await parseAndVerifyBccCallback(payload, runtimeEnv);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "BCC_PAYLOAD_INVALID";
+    if (code === "BCC_MAC_KEY_MISSING") throw new PaymentProviderError("BCC_CONFIG_MISSING");
+    if (code === "BCC_SIGNATURE_INVALID") throw new PaymentProviderError("BCC_SIGNATURE_INVALID");
+    throw new PaymentProviderError("BCC_PAYLOAD_INVALID");
+  }
+
+  const order = await findOrderByCheckoutId(parsed.bccOrderNumber);
+  if (!order) {
+    return { ignored: true, eventId: parsed.providerEventId, reason: "ORDER_ID_MISSING" };
+  }
+
+  const result = await handlePaymentEvent({
+    providerEventId: parsed.providerEventId,
+    eventType: parsed.eventType,
+    orderId: order.id,
+    status: parsed.status,
+    providerPaymentId: parsed.rrn ?? parsed.intRef ?? null,
+    providerCheckoutId: parsed.bccOrderNumber,
+    amountMinor: parsed.amountMinor,
+    currency: parsed.currency,
+    testId: order.test_id,
+    paymentStatus: parsed.status === "PAID" ? "paid" : parsed.status.toLowerCase(),
+    payloadHash: await sha256(payload),
+  });
+  return { ignored: false, eventId: parsed.providerEventId, status: parsed.status, ...result };
+}
+

@@ -24,7 +24,6 @@ import {
 } from "@/lib/mercury-adaptive-provider";
 import { ITEM_BANK, type Item } from "@/lib/item-bank";
 import { CORE60_BANK } from "@/lib/v2-item-bank";
-import { buildReportPdf } from "@/lib/pdf-generator";
 import { generateReportContent } from "@/lib/report-provider";
 import { validatePaymentSnapshot } from "@/lib/payment-integrity";
 import { isTelemetryEventName, sanitizeTelemetryMetadata, type TelemetryEventName } from "@/lib/analytics";
@@ -178,7 +177,10 @@ export type ReportRecord = {
   provider: string | null;
   score: ScoreProfile;
   report: ReportJSON | null;
+  /** The browser can render the PDF (report is complete). */
   pdfAvailable: boolean;
+  /** A PDF rendered by an earlier deployment is stored in R2 (legacy download route). */
+  storedPdfAvailable: boolean;
   generation: {
     promptVersion: string | null;
     modelId: string | null;
@@ -1027,8 +1029,8 @@ export async function validatePromoForViewer(input: {
   const runtimeEnv = getRuntimeEnv();
   const configuredCurrency = (runtimeEnv.ASSESSMENT_CURRENCY ?? "KZT").trim().toUpperCase();
   const currency = pricingRow?.currency ?? (promotion.currency || configuredCurrency || "KZT");
-  const baseAmount = Number(pricingRow?.amount_minor ?? runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "150000");
-  const amountMinor = Number.isSafeInteger(baseAmount) && baseAmount > 0 ? baseAmount : 150000;
+  const baseAmount = Number(pricingRow?.amount_minor ?? runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "1000000");
+  const amountMinor = Number.isSafeInteger(baseAmount) && baseAmount > 0 ? baseAmount : 1000000;
 
   let calculation;
   try {
@@ -1179,6 +1181,27 @@ export async function findOrderIdByPaymentId(providerPaymentId: string) {
   return row?.id ?? null;
 }
 
+export async function findOrderByCheckoutId(providerCheckoutId: string) {
+  const row = await ensureDatabase()
+    .prepare(`SELECT id, test_id, amount_minor, currency, status, provider, provider_checkout_id FROM orders WHERE provider_checkout_id = ? ORDER BY updated_at DESC LIMIT 1`)
+    .bind(providerCheckoutId)
+    .first<{ id: string; test_id: string; amount_minor: number; currency: string; status: string; provider: string; provider_checkout_id: string | null }>();
+  return row ?? null;
+}
+
+export async function getOrderForBccRedirect(orderId: string) {
+  const row = await ensureDatabase()
+    .prepare(
+      `SELECT o.id, o.user_id, o.test_id, o.amount_minor, o.currency, o.status, o.provider, o.provider_checkout_id, u.email
+       FROM orders o
+       LEFT JOIN users u ON u.id = o.user_id
+       WHERE o.id = ? LIMIT 1`,
+    )
+    .bind(orderId)
+    .first<{ id: string; user_id: string; test_id: string; amount_minor: number; currency: string; status: string; provider: string; provider_checkout_id: string | null; email: string | null }>();
+  return row ?? null;
+}
+
 export async function handlePaymentEvent(input: {
   providerEventId: string;
   eventType: string;
@@ -1208,13 +1231,14 @@ export async function handlePaymentEvent(input: {
     .first<PaymentOrderRow>();
   if (!order) throw new StoreError("ORDER_NOT_FOUND", 404);
 
+  const providerName = order.provider.trim().toLowerCase();
   let eventStatus = input.status;
   if (["REFUND_PENDING", "PARTIALLY_REFUNDED", "REFUNDED", "REFUND_FAILED"].includes(eventStatus)) {
     const refundAmount = input.amountMinor;
     const eventCurrency = input.currency?.trim().toUpperCase();
     const refundSnapshotValid =
-      order.provider.trim().toLowerCase() === "stripe" &&
-      (!input.providerPaymentId || input.providerPaymentId === order.provider_payment_id) &&
+      (providerName === "stripe" || providerName === "bcc") &&
+      (!input.providerPaymentId || !order.provider_payment_id || input.providerPaymentId === order.provider_payment_id) &&
       Number.isSafeInteger(refundAmount) &&
       (refundAmount ?? 0) > 0 &&
       (refundAmount ?? 0) <= order.amount_minor &&
@@ -1273,11 +1297,12 @@ export async function handlePaymentEvent(input: {
       .prepare(
         `INSERT INTO payment_events
           (id, order_id, provider, event_type, status, payload_hash, received_at)
-         VALUES (?, ?, 'stripe', ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           input.providerEventId,
           input.orderId,
+          providerName,
           input.eventType,
           eventStatus,
           input.payloadHash,
@@ -1317,10 +1342,10 @@ export async function handlePaymentEvent(input: {
         .prepare(
           `INSERT OR IGNORE INTO entitlements
             (id, order_id, user_id, test_id, grant_source, grant_reference, promo_code_id, campaign_id, status, created_at, revoked_at, expires_at)
-           SELECT ?, id, user_id, test_id, 'stripe', 'stripe:' || id, promo_code_id, campaign_id, 'ACTIVE', ?, NULL, NULL
+           SELECT ?, id, user_id, test_id, ?, ? || ':' || id, promo_code_id, campaign_id, 'ACTIVE', ?, NULL, NULL
            FROM orders WHERE id = ? AND status <> 'REFUNDED'`,
         )
-        .bind(entitlementId, timestamp, input.orderId),
+        .bind(entitlementId, providerName, providerName, timestamp, input.orderId),
       database
         .prepare(
           `INSERT OR IGNORE INTO campaign_members (id, campaign_id, user_id, entitlement_id, created_at)
@@ -1345,7 +1370,7 @@ export async function handlePaymentEvent(input: {
           `INSERT INTO telemetry_events (id, name, user_id, assessment_id, metadata_json, occurred_at)
            VALUES (?, ?, ?, NULL, ?, ?)`,
         )
-        .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: "stripe", status: input.status }), timestamp),
+        .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: providerName, status: input.status }), timestamp),
     );
   } else {
     if (eventStatus === "PAYMENT_FAILED") {
@@ -1383,7 +1408,7 @@ export async function handlePaymentEvent(input: {
             `INSERT INTO telemetry_events (id, name, user_id, assessment_id, metadata_json, occurred_at)
              VALUES (?, ?, ?, NULL, ?, ?)`,
           )
-            .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: "stripe", status: eventStatus, event_type: input.eventType }), timestamp),
+            .bind(newId("tel"), telemetryEvent, order.user_id, JSON.stringify({ provider: providerName, status: eventStatus, event_type: input.eventType }), timestamp),
       );
     }
   }
@@ -3017,30 +3042,28 @@ export async function generateReportForUser(reportId: string, viewer: Viewer) {
       reportVersion: versionSnapshot.report ?? score.versions.report,
       ...(careerReport ? { career: careerReport } : {}),
     } satisfies ReportJSON;
-    const pdfKey = `reports/${viewer.userId}/${reportId}.pdf`;
-    const pdf = await buildReportPdf(score, report);
-    const bucket = getR2();
-    await bucket.put(pdfKey, pdf, {
-      httpMetadata: {
-        contentType: "application/pdf",
-        contentDisposition: `attachment; filename="t-skills-${reportId}.pdf"`,
-        cacheControl: "private, max-age=300",
-      },
-      customMetadata: { reportId, userId: viewer.userId, scoreVersion: score.versions.scoring },
-    });
+    // The PDF is rendered in the browser from report_json (lib/pdf-generator.ts):
+    // server-side rendering costs 0.6–1 s of CPU, far above the Workers Free
+    // 10 ms limit, and would kill this request before the report is saved.
+    // Any PDF stored by an earlier deployment is now stale, so drop it.
+    if (row.pdf_key) {
+      const bucket = getR2();
+      const staleKeys = [row.pdf_key, row.pdf_key.replace(/\.pdf$/i, ".kk.pdf")];
+      // One key per call: the VPS file adapter does not accept key arrays.
+      await Promise.all(staleKeys.map((key) => bucket.delete(key).catch(() => {})));
+    }
     const timestamp = now();
     const purgeAfter = purgeAfterFrom(timestamp, retentionDaysFrom(getRuntimeEnv().RETENTION_DAYS));
     await database
       .prepare(
       `UPDATE reports SET status = 'COMPLETE', provider = ?, report_json = ?,
-                pdf_key = ?, prompt_version = ?, model_id = ?, input_hash = ?,
+                pdf_key = NULL, prompt_version = ?, model_id = ?, input_hash = ?,
                 output_hash = ?, validation_result = ?, error_code = NULL, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
       .bind(
         generated.provider,
         JSON.stringify(report),
-        pdfKey,
         generated.promptVersion,
         generated.modelId,
         generated.inputHash,
@@ -3100,7 +3123,9 @@ export async function getReportForUser(reportId: string, viewer: Viewer): Promis
     provider: row.provider,
     score: normalizeScoreProfile(parseJson<ScoreProfile | null>(row.score_json, null)),
     report: parseJson<ReportJSON | null>(row.report_json, null),
-    pdfAvailable: Boolean(row.pdf_key),
+    // The browser renders the PDF from score + report, so it is available as soon as the report is.
+    pdfAvailable: row.status === "COMPLETE" && Boolean(row.report_json),
+    storedPdfAvailable: Boolean(row.pdf_key),
     generation: {
       promptVersion: row.prompt_version,
       modelId: row.model_id,
@@ -3126,7 +3151,7 @@ export async function regenerateReportForUser(reportId: string, viewer: Viewer) 
   });
 }
 
-export async function getReportPdfForUser(reportId: string, viewer: Viewer) {
+export async function getReportPdfForUser(reportId: string, viewer: Viewer, locale: "ru" | "kk" = "ru") {
   await ensureUser(viewer);
   const database = ensureDatabase();
   const row = await database
@@ -3135,13 +3160,18 @@ export async function getReportPdfForUser(reportId: string, viewer: Viewer) {
     .first<{ pdf_key: string | null }>();
   if (!row) throw new StoreError("REPORT_NOT_FOUND", 404);
   if (!row.pdf_key) throw new StoreError("PDF_NOT_READY", 409);
+  const targetKey = locale === "kk"
+    ? (row.pdf_key.endsWith(".pdf") ? row.pdf_key.replace(/\.pdf$/i, ".kk.pdf") : `${row.pdf_key}.kk.pdf`)
+    : row.pdf_key;
   let object;
   try {
-    object = await getR2().get(row.pdf_key);
+    object = await getR2().get(targetKey);
   } catch {
     console.error("pdf_storage_read_failed", { error_code: "PDF_STORAGE_READ_FAILED" });
     throw new StoreError("PDF_STORAGE_UNAVAILABLE", 503);
   }
+  // Only PDFs stored by earlier deployments are served here; new PDFs are rendered
+  // in the browser (rendering on a Free-plan Worker exceeds the CPU limit).
   if (!object) throw new StoreError("PDF_NOT_FOUND", 404);
   return object;
 }

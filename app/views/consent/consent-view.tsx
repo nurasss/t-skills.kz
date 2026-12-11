@@ -18,9 +18,10 @@ export type ConsentViewProps = {
   onBegin: () => void;
   onBack: () => void;
   onPrivacy: () => void;
+  onTerms: () => void;
 };
 
-export function ConsentView({ consents, onConsentChange, onBegin, onBack, onPrivacy }: ConsentViewProps) {
+export function ConsentView({ consents, onConsentChange, onBegin, onBack, onPrivacy, onTerms }: ConsentViewProps) {
   const [lang] = useSiteLang();
   const t = CONSENT_STRINGS[lang];
   const required = consents.terms && consents.privacy;
@@ -74,6 +75,17 @@ export function ConsentView({ consents, onConsentChange, onBegin, onBack, onPriv
               ))}
             </div>
 
+            <div className="ov-consent-card-links">
+              <button className="ov-link" onClick={onTerms} type="button">
+                {t.openTerms}
+                <ArrowRight size={14} />
+              </button>
+              <button className="ov-link" onClick={onPrivacy} type="button">
+                {t.openPrivacy}
+                <ArrowRight size={14} />
+              </button>
+            </div>
+
             <button
               className="ov-btn ov-btn-primary ov-btn-block"
               disabled={!required}
@@ -95,10 +107,16 @@ export function ConsentView({ consents, onConsentChange, onBegin, onBack, onPriv
             <p>
               {t.sideBody}
             </p>
-            <button className="ov-link" onClick={onPrivacy} type="button">
-              {t.openPrivacy}
-              <ArrowRight size={14} />
-            </button>
+            <div className="ov-consent-links">
+              <button className="ov-link" onClick={onTerms} type="button">
+                {t.openTerms}
+                <ArrowRight size={14} />
+              </button>
+              <button className="ov-link" onClick={onPrivacy} type="button">
+                {t.openPrivacy}
+                <ArrowRight size={14} />
+              </button>
+            </div>
           </aside>
         </div>
       </div>

@@ -20,12 +20,18 @@ import bundleV1Ru from "@/lib/t-skills/teen/content.v2.json";
 import bundleV1Kk from "@/lib/t-skills/teen/content.v2.kk.json";
 import bundleV2Ru from "@/lib/t-skills/teen/content.careers-v2.json";
 import bundleV2Kk from "@/lib/t-skills/teen/content.careers-v2.kk.json";
+import bundleEntV9Ru from "@/lib/t-skills/teen/content.careers-ent-v9.json";
+import bundleEntV9Kk from "@/lib/t-skills/teen/content.careers-ent-v9.kk.json";
 import i18nStatus from "@/lib/t-skills/teen/careers-v3.i18n.json";
 
 export const TEEN_CAREER_CATALOG_V1 = "t-skills-teen-careers-v1" as const;
 export const TEEN_CAREER_CATALOG_V2 = "t-skills-teen-careers-v2" as const;
+export const TEEN_CAREER_CATALOG_ENT_V9 = "t-skills-teen-careers-ent-v9" as const;
 
-export type TeenCareerCatalogVersion = typeof TEEN_CAREER_CATALOG_V1 | typeof TEEN_CAREER_CATALOG_V2;
+export type TeenCareerCatalogVersion =
+  | typeof TEEN_CAREER_CATALOG_V1
+  | typeof TEEN_CAREER_CATALOG_V2
+  | typeof TEEN_CAREER_CATALOG_ENT_V9;
 
 type TeenProfessionEntry = TeenContentBundle["professions"][number];
 
@@ -37,6 +43,10 @@ const BUNDLES: Record<string, Record<TeenRuntimeLocale, TeenContentBundle>> = {
   [TEEN_CAREER_CATALOG_V2]: {
     ru: parseTeenContentBundle(bundleV2Ru),
     kk: parseTeenContentBundle(bundleV2Kk),
+  },
+  [TEEN_CAREER_CATALOG_ENT_V9]: {
+    ru: parseTeenContentBundle(bundleEntV9Ru),
+    kk: parseTeenContentBundle(bundleEntV9Kk),
   },
 };
 
@@ -104,6 +114,7 @@ export function teenPublishBlockReason(assessmentVersion: unknown): string | nul
 /** Можно ли публиковать версию каталога (v2 заблокирована до перевода KK p036). */
 export function isTeenCareerCatalogPublishable(careerCatalogVersion: string): boolean {
   if (careerCatalogVersion === TEEN_CAREER_CATALOG_V1) return true;
+  if (careerCatalogVersion === TEEN_CAREER_CATALOG_ENT_V9) return true;
   if (careerCatalogVersion === TEEN_CAREER_CATALOG_V2) {
     return Object.keys((i18nStatus as { needsTranslation?: Record<string, string[]> }).needsTranslation ?? {}).length === 0;
   }
@@ -135,7 +146,9 @@ export function teenCatalogVersionForSession(assessmentVersion: unknown, storedV
 /** Бросает TEEN_CAREER_CATALOG_BLOCKED, пока публикация запрещена. */
 export function assertTeenCareerCatalogPublishable(careerCatalogVersion: string): void {
   if (careerCatalogVersion !== TEEN_CAREER_CATALOG_V2) {
-    if (careerCatalogVersion !== TEEN_CAREER_CATALOG_V1) throw new Error(`TEEN_CAREER_CATALOG_UNKNOWN:${careerCatalogVersion}`);
+    if (careerCatalogVersion !== TEEN_CAREER_CATALOG_V1 && careerCatalogVersion !== TEEN_CAREER_CATALOG_ENT_V9) {
+      throw new Error(`TEEN_CAREER_CATALOG_UNKNOWN:${careerCatalogVersion}`);
+    }
     return;
   }
   const pending = (i18nStatus as { needsTranslation?: Record<string, string[]> }).needsTranslation ?? {};

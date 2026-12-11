@@ -38,7 +38,10 @@ export async function POST(request: Request) {
         });
       } catch (error) {
         if (!(error instanceof EmailDeliveryError)) throw error;
-        console.error("verification_email_delivery_failed", { error_code: "EMAIL_DELIVERY_FAILED" });
+        console.error("verification_email_delivery_failed", {
+          error_code: "EMAIL_DELIVERY_FAILED",
+          reason: error.message,
+        });
       }
     }
     return NextResponse.json({ ok: true, message: GENERIC_MESSAGE }, { status: 202, headers: { "Cache-Control": "no-store" } });

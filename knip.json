@@ -12,7 +12,6 @@
     "scripts/pnpm-install.mjs"
   ],
   "ignoreDependencies": ["cloudflare"],
-  "ignore": ["brag-output-*/**"],
   "ignoreBinaries": ["pdftoppm", "flock"],
   "rules": {
     "exports": "warn",

@@ -15,8 +15,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const rate = await consumeRateLimit({ userId: viewer.userId, scope: "pdf-link", limit: 30, windowMs: 5 * 60 * 1000 });
     if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
     const report = await getReportForUser(id, viewer);
-    if (!report.pdfAvailable) throw new StoreError("PDF_NOT_READY", 409);
-    const grant = await createPdfDownloadToken(report.id, viewer.userId);
+    // Legacy path: only PDFs stored by earlier deployments. New PDFs are rendered in the browser.
+    if (!report.storedPdfAvailable) throw new StoreError("PDF_NOT_READY", 409);
+    const rawBody = await request.text().catch(() => "");
+    let locale: "ru" | "kk" = "ru";
+    if (rawBody.trim()) {
+      try {
+        const parsed = JSON.parse(rawBody) as { locale?: unknown };
+        if (parsed?.locale === "kk") locale = "kk";
+      } catch {
+        // Ignore malformed/empty optional body and default to "ru".
+      }
+    }
+    const grant = await createPdfDownloadToken(report.id, viewer.userId, locale);
     return NextResponse.json({
       download_path: `/api/reports/${encodeURIComponent(report.id)}/download?token=${encodeURIComponent(grant.token)}`,
       expires_at: new Date(grant.expiresAt * 1000).toISOString(),

@@ -5,13 +5,14 @@
 import { PDFDocument, PageSizes, rgb, type PDFDocument as PDFDoc, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 
-import { TEEN_SUBJECTS, TEEN_TRAIT_IDS, TEEN_V1_FIX_VERSION_IDS, TEEN_V1_VERSION_IDS, TEEN_V3_VERSION_IDS, TEEN_V4_VERSION_IDS, TEEN_V5_VERSION_IDS, TEEN_VALUES, TEEN_VERSION_IDS } from "@/lib/t-skills/teen/taxonomy";
+import { TEEN_ENT_V9_VERSION_IDS, TEEN_SUBJECTS, TEEN_TRAIT_IDS, TEEN_V1_FIX_VERSION_IDS, TEEN_V1_VERSION_IDS, TEEN_V3_VERSION_IDS, TEEN_V4_VERSION_IDS, TEEN_V5_VERSION_IDS, TEEN_VALUES, TEEN_VERSION_IDS } from "@/lib/t-skills/teen/taxonomy";
 import { teenRuntimeContent, type TeenRuntimeLocale } from "@/lib/t-skills/teen/runtime";
 import { TEEN_CAREER_CATALOG_V1, teenCareerEntry } from "@/lib/t-skills/teen/careers";
 import type { TeenReport } from "@/lib/t-skills/teen/report";
+import { PDF_FONT_URLS, pdfFontBytes, type PdfFontSources } from "@/lib/pdf-fonts";
 
-/** Шрифты инжектятся (Next `?inline` не работает под tsx-тестами). */
-export type TeenPdfFontData = { sans: Uint8Array | string; sansBold: Uint8Array | string; serif: Uint8Array | string };
+/** Шрифты передаются явно: в браузере — URL из /public/fonts, в тестах — байты TTF. */
+export type TeenPdfFontData = PdfFontSources;
 
 const ink = rgb(0.102, 0.094, 0.082);
 const muted = rgb(0.431, 0.396, 0.345);
@@ -21,28 +22,17 @@ const rule = rgb(0.788, 0.745, 0.651);
 
 type Fonts = { serif: PDFFont; sans: PDFFont; sansBold: PDFFont };
 
-function decodeDataUrl(value: string) {
-  const base64 = value.includes(",") ? value.slice(value.indexOf(",") + 1) : value;
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-async function fontBytes(data: Uint8Array | string) {
-  if (data instanceof Uint8Array) return data;
-  if (data.startsWith("data:")) return decodeDataUrl(data);
-  const response = await fetch(data);
-  if (!response.ok) throw new Error("TEEN_PDF_FONT_UNAVAILABLE");
-  return new Uint8Array(await response.arrayBuffer());
-}
-
 async function loadFonts(pdf: PDFDoc, fontData: TeenPdfFontData): Promise<Fonts> {
   pdf.registerFontkit(fontkit);
+  const [sansBytes, sansBoldBytes, serifBytes] = await Promise.all([
+    pdfFontBytes(fontData.sans, "TEEN_PDF_FONT_UNAVAILABLE"),
+    pdfFontBytes(fontData.sansBold, "TEEN_PDF_FONT_UNAVAILABLE"),
+    pdfFontBytes(fontData.serif, "TEEN_PDF_FONT_UNAVAILABLE"),
+  ]);
   const [sans, sansBold, serif] = await Promise.all([
-    pdf.embedFont(await fontBytes(fontData.sans)),
-    pdf.embedFont(await fontBytes(fontData.sansBold)),
-    pdf.embedFont(await fontBytes(fontData.serif)),
+    pdf.embedFont(sansBytes),
+    pdf.embedFont(sansBoldBytes),
+    pdf.embedFont(serifBytes),
   ]);
   return { sans, sansBold, serif };
 }
@@ -89,7 +79,10 @@ export function validateTeenReportPayload(value: unknown, locale: TeenRuntimeLoc
     : report.versions?.assessment === TEEN_V1_FIX_VERSION_IDS.assessment
       ? TEEN_V1_FIX_VERSION_IDS
       : report.versions?.assessment === TEEN_VERSION_IDS.assessment ? TEEN_VERSION_IDS
-        : report.versions?.assessment === TEEN_V5_VERSION_IDS.assessment ? TEEN_V5_VERSION_IDS
+        : report.versions?.assessment === TEEN_V5_VERSION_IDS.assessment
+          ? ((report.versions as { careerCatalog?: unknown })?.careerCatalog === TEEN_ENT_V9_VERSION_IDS.careerCatalog
+            ? TEEN_ENT_V9_VERSION_IDS
+            : TEEN_V5_VERSION_IDS)
         : report.versions?.assessment === TEEN_V4_VERSION_IDS.assessment ? TEEN_V4_VERSION_IDS
         : report.versions?.assessment === TEEN_V3_VERSION_IDS.assessment ? TEEN_V3_VERSION_IDS : null;
   if (!expectedVersions) throw new Error("TEEN_PDF:version:assessment");
@@ -152,31 +145,31 @@ const TEEN_PDF_STRINGS: Record<TeenPdfLocale, {
     coverTitle: "Куда тебе с твоими качествами",
     coverLead: (date) => `Персональная подборка направлений · ${date}`,
     important: "Важно",
-    coverNote: "Развивающий результат пилотного банка. Это не диагноз и не прогноз — а карта направлений, где твои качества раскрываются сильнее.",
+    coverNote: "Развивающий результат оценки T-Skills. Это не диагноз и не прогноз — а карта направлений, где твои качества раскрываются сильнее.",
     direction: (n) => `НАПРАВЛЕНИЕ ${n} ИЗ 5`,
     noDescription: "Описание уточняется.",
     traitsKicker: "ТВОИ КАЧЕСТВА",
     topTraits: "Топ-5 качеств",
     fullProfile: "Весь профиль (25 качеств, от сильных к менее выраженным)",
-    methodNote: "Границы: пилотный банк, веса профессий и бонусы — версия v1, калибровка продолжается. Подробности методики — на странице «Методология».",
+    methodNote: "Границы: оригинальная модель и веса профессий T-Skills. Подробности методики — на странице «Методология».",
     footer: "Развивающий профиль · не диагностика · не прогноз",
   },
   kk: {
     coverTitle: "Қасиеттеріңмен қайда барасың",
     coverLead: (date) => `Бағыттардың жеке іріктемесі · ${date}`,
     important: "Маңызды",
-    coverNote: "Пилоттық банктің дамытушы нәтижесі. Бұл диагноз да, болжам да емес — қасиеттерің жарқырай көрінетін бағыттар картасы.",
+    coverNote: "T-Skills бағалауының дамытушы нәтижесі. Бұл диагноз да, болжам да емес — қасиеттерің жарқырай көрінетін бағыттар картасы.",
     direction: (n) => `${n}-БАҒЫТ / 5`,
     noDescription: "Сипаттама нақтылануда.",
     traitsKicker: "СЕНІҢ ҚАСИЕТТЕРІҢ",
     topTraits: "Топ-5 қасиет",
     fullProfile: "Толық бейін (25 қасиет, мықтыдан әлсізге қарай)",
-    methodNote: "Шектеулер: пилоттық банк, мамандық салмақтары мен бонустар — v1 нұсқасы, калибрлеу жалғасуда. Әдістеме «Методология» бетінде.",
+    methodNote: "Шектеулер: T-Skills авторлық моделі және мамандықтар салмағы. Толық әдістеме «Методология» бетінде.",
     footer: "Дамытушы бейін · диагностика емес · болжам емес",
   },
 };
 
-export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontData, locale: TeenPdfLocale = "ru"): Promise<Uint8Array> {
+export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontData = PDF_FONT_URLS, locale: TeenPdfLocale = "ru"): Promise<Uint8Array> {
   validateTeenReportPayload(report, locale);
   const t = TEEN_PDF_STRINGS[locale];
   const pdf = await PDFDocument.create();
@@ -187,7 +180,7 @@ export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontDat
     const { page, width, height } = newPage(pdf, fonts);
     page.drawText("T-SKILLS · TEEN", { x: 46, y: height - 50, size: 10, font: fonts.sansBold, color: ink });
     let cursor = drawWrapped(page, t.coverTitle, fonts.serif, 46, height - 140, width - 92, 30, ink, 37) - 10;
-    const date = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+    const date = new Date().toLocaleDateString(locale === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
     cursor = drawWrapped(page, t.coverLead(date), fonts.sans, 46, cursor, width - 92, 12.5, muted, 19) - 16;
     if (report.topValues.length > 0) {
       cursor = drawWrapped(page, `${t.important}: ${report.topValues.map((value) => value.name).join(" · ")}`, fonts.sansBold, 46, cursor, width - 92, 12, accent, 18) - 16;

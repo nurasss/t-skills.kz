@@ -594,13 +594,181 @@ p, h1, h2, h3 { margin: 0; }
 .legal-document-links a:hover { color: #00754a; }
 
 /* Лёгкое появление отдельных роутов */
-.legal-document-page, .legal-contact-page { animation: ts-page-in 0.32s ease; }
+.legal-document-page, .legal-contact-page, .not-found-shell { animation: ts-page-in 0.32s ease; }
 @keyframes ts-page-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .legal-document-page, .legal-contact-page { animation: none; }
+  .legal-document-page, .legal-contact-page, .not-found-shell { animation: none; }
+}
+
+/* Системные страницы: /thank-you, /not-found, error boundary */
+.not-found-shell {
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.not-found-page {
+  align-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex: 1;
+  font-family: var(--font-ts-sans), "Inter Tight", -apple-system, BlinkMacSystemFont, sans-serif;
+  justify-content: center;
+  margin: 0 auto;
+  max-width: 1240px;
+  min-height: calc(100vh - 65px);
+  padding: 64px 28px 88px;
+  width: 100%;
+}
+.not-found-card {
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px -4px rgba(0, 35, 18, 0.05), 0 4px 12px -2px rgba(0, 0, 0, 0.02);
+  max-width: 480px;
+  padding: 44px 40px 40px;
+  text-align: center;
+  width: 100%;
+}
+.not-found-icon {
+  align-items: center;
+  background: #e6f5ed;
+  border: 1px solid rgba(0, 122, 62, 0.18);
+  border-radius: 50%;
+  color: #007a3e;
+  display: inline-flex;
+  height: 60px;
+  justify-content: center;
+  margin-bottom: 6px;
+  width: 60px;
+}
+.not-found-icon.failed {
+  background: #fef2f2;
+  border-color: rgba(186, 26, 26, 0.18);
+  color: #ba1a1a;
+}
+.not-found-badge {
+  align-items: center;
+  background: #e6f5ed;
+  border: 1px solid rgba(0, 122, 62, 0.18);
+  border-radius: 999px;
+  color: #007a3e;
+  display: inline-flex;
+  font-family: var(--font-ts-mono), "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  gap: 8px;
+  letter-spacing: 0.12em;
+  padding: 6px 12px;
+  text-transform: uppercase;
+}
+.not-found-badge-dot {
+  background: #009d4e;
+  border-radius: 50%;
+  display: inline-block;
+  height: 7px;
+  width: 7px;
+}
+.not-found-badge.neutral {
+  background: #fafafa;
+  border-color: #e5e5e5;
+  color: var(--muted);
+}
+.not-found-badge.neutral .not-found-badge-dot {
+  background: var(--muted);
+}
+.not-found-card > .eyebrow {
+  display: inline-flex;
+}
+.not-found-card h1 {
+  color: var(--ink);
+  font-family: var(--font-ts-sans), "Inter Tight", sans-serif;
+  font-size: clamp(26px, 3.5vw, 34px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin-top: 16px;
+}
+.not-found-card > p {
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 12px auto 0;
+  max-width: 380px;
+}
+.not-found-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 28px;
+}
+.not-found-actions a,
+.not-found-actions button,
+.not-found-card > button.not-found-primary {
+  align-items: center;
+  background: transparent;
+  border: 1px solid #e5e5e5;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ts-sans), "Inter Tight", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 10px;
+  justify-content: center;
+  min-height: 46px;
+  padding: 11px 20px;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+.not-found-actions a:hover,
+.not-found-actions button:hover {
+  background: #e6f5ed;
+  border-color: #007a3e;
+  color: #007a3e;
+}
+.not-found-actions a.not-found-primary,
+.not-found-actions button.not-found-primary,
+.not-found-card > button.not-found-primary {
+  background: #007a3e;
+  border-color: #007a3e;
+  color: #ffffff;
+}
+.not-found-actions a.not-found-primary:hover,
+.not-found-actions button.not-found-primary:hover,
+.not-found-card > button.not-found-primary:hover {
+  background: #006e36;
+  border-color: #006e36;
+  color: #ffffff;
+}
+.not-found-card > button.not-found-primary {
+  margin-top: 28px;
+}
+@media (max-width: 560px) {
+  .not-found-page {
+    padding: 36px 18px 60px;
+  }
+  .not-found-card {
+    padding: 28px 22px 26px;
+  }
+  .not-found-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .not-found-actions a,
+  .not-found-actions button,
+  .not-found-card > button.not-found-primary {
+    width: 100%;
+  }
 }
 
 /* Страница контактов (отдельный роут /contact) */

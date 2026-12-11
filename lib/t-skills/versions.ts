@@ -121,8 +121,24 @@ export const T_SKILLS_TEEN_V5_VERSION_IDS = {
   careerMatching: "teen-career-matching-v2",
 } as const;
 
+/**
+ * ENT v9 career matching revision (2026-10): same 75 balanced pairs
+ * (t-skills-teen-items-v5) and graph-based trait scoring (teen-scoring-v3)
+ * as v5, paired with the 67-profession ENT v9 catalog
+ * (t-skills-teen-careers-ent-v9) and the v9 weighted career matching formula
+ * (teen-career-matching-ent-v9: 35% subjects + 20% values + 45% traits).
+ * Frozen v1–v5 contracts stay untouched.
+ */
+export const T_SKILLS_TEEN_V6_VERSION_IDS = {
+  ...T_SKILLS_TEEN_V5_VERSION_IDS,
+  assessment: "t-skills-teen-v6",
+  careerCatalog: "t-skills-teen-careers-ent-v9",
+  careerMatching: "teen-career-matching-ent-v9",
+} as const;
+
 export function isTSkillsTeenVersion(assessmentVersion: unknown) {
   return assessmentVersion === T_SKILLS_TEEN_VERSION_IDS.assessment
+    || assessmentVersion === T_SKILLS_TEEN_V6_VERSION_IDS.assessment
     || assessmentVersion === T_SKILLS_TEEN_V5_VERSION_IDS.assessment
     || assessmentVersion === T_SKILLS_TEEN_V3_VERSION_IDS.assessment
     || assessmentVersion === T_SKILLS_TEEN_V4_VERSION_IDS.assessment
@@ -131,6 +147,7 @@ export function isTSkillsTeenVersion(assessmentVersion: unknown) {
 }
 
 export function teenVersionIdsForAssessment(assessmentVersion: unknown) {
+  if (assessmentVersion === T_SKILLS_TEEN_V6_VERSION_IDS.assessment) return T_SKILLS_TEEN_V6_VERSION_IDS;
   if (assessmentVersion === T_SKILLS_TEEN_V5_VERSION_IDS.assessment) return T_SKILLS_TEEN_V5_VERSION_IDS;
   if (assessmentVersion === T_SKILLS_TEEN_V4_VERSION_IDS.assessment) return T_SKILLS_TEEN_V4_VERSION_IDS;
   if (assessmentVersion === T_SKILLS_TEEN_V3_VERSION_IDS.assessment) return T_SKILLS_TEEN_V3_VERSION_IDS;

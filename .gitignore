@@ -72,3 +72,5 @@ next-env.d.ts
 /brag-output-*/
 Thumbs.db
 *.log
+__pycache__/
+*.pyc

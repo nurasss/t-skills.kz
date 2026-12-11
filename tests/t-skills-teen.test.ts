@@ -259,9 +259,9 @@ test("teen pdf validates payload and renders bytes", async () => {
     assert.throws(() => validate(payload), (error) => error instanceof Error && error.message.startsWith("TEEN_PDF:"));
   }
   const bytes = await renderTeenPdf(report, {
-    sans: new Uint8Array((await import("node:fs")).readFileSync("node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf")),
-    sansBold: new Uint8Array((await import("node:fs")).readFileSync("node_modules/@expo-google-fonts/roboto/700Bold/Roboto_700Bold.ttf")),
-    serif: new Uint8Array((await import("node:fs")).readFileSync("node_modules/@expo-google-fonts/lora/400Regular/Lora_400Regular.ttf")),
+    sans: new Uint8Array((await import("node:fs")).readFileSync("public/fonts/Roboto_400Regular.ttf")),
+    sansBold: new Uint8Array((await import("node:fs")).readFileSync("public/fonts/Roboto_700Bold.ttf")),
+    serif: new Uint8Array((await import("node:fs")).readFileSync("public/fonts/Lora_400Regular.ttf")),
   });
   assert.ok(bytes.length > 1000);
   assert.equal(Buffer.from(bytes.subarray(0, 4)).toString(), "%PDF");
@@ -323,9 +323,9 @@ test("kk pdf renders with kazakh strings", async () => {
   };
   report.topTraits = report.traits.slice(0, 5);
   const fonts = {
-    sans: new Uint8Array(readFileSync("node_modules/@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf")),
-    sansBold: new Uint8Array(readFileSync("node_modules/@expo-google-fonts/roboto/700Bold/Roboto_700Bold.ttf")),
-    serif: new Uint8Array(readFileSync("node_modules/@expo-google-fonts/lora/400Regular/Lora_400Regular.ttf")),
+    sans: new Uint8Array(readFileSync("public/fonts/Roboto_400Regular.ttf")),
+    sansBold: new Uint8Array(readFileSync("public/fonts/Roboto_700Bold.ttf")),
+    serif: new Uint8Array(readFileSync("public/fonts/Lora_400Regular.ttf")),
   };
   const bytes = await renderTeenPdf(report, fonts, "kk");
   assert.ok(bytes.length > 1000);

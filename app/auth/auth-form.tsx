@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { apiJson, ApiClientError } from "@/app/orbita-api";
 import { BrandIcon } from "@/app/brand/brand-icon";
+import { derivePasswordProof } from "@/lib/password-proof";
 import { useSiteLang } from "@/lib/site-lang";
 import { AUTH_STRINGS } from "@/lib/site-strings";
 
@@ -102,23 +103,34 @@ export function AuthForm() {
       return;
     }
     try {
+      // The slow password KDF runs here, in the browser (see lib/password-proof.ts).
       if (mode === "login") {
-        const result = await apiJson<{ redirect_to?: string }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, return_to: returnTo }) });
+        const passwordProof = await derivePasswordProof(email, password);
+        const result = await apiJson<{ redirect_to?: string }>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, password_proof: passwordProof, return_to: returnTo }) });
         window.location.assign(result.redirect_to ?? returnTo);
       } else if (mode === "register") {
-        const result = await apiJson<{ message: string }>("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, password_confirmation: confirmation, terms_consent: termsAccepted, privacy_consent: privacyAccepted, invite_token: inviteToken || undefined, return_to: returnTo, locale: lang }) });
+        const passwordProof = await derivePasswordProof(email, password);
+        const result = await apiJson<{ message: string }>("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, password_confirmation: confirmation, password_proof: passwordProof, terms_consent: termsAccepted, privacy_consent: privacyAccepted, invite_token: inviteToken || undefined, return_to: returnTo, locale: lang }) });
         setMessage(result.message);
       } else if (mode === "reset-request") {
         const result = await apiJson<{ message: string }>("/api/auth/request-password-reset", { method: "POST", body: JSON.stringify({ email, locale: lang }) });
         setMessage(result.message);
       } else if (mode === "reset") {
-        const result = await apiJson<{ message: string }>("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password, password_confirmation: confirmation }) });
+        const passwordProof = await derivePasswordProof(email, password);
+        const result = await apiJson<{ message: string }>("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ token, email, password, password_confirmation: confirmation, password_proof: passwordProof }) });
         setMessage(result.message);
         setPassword("");
         setConfirmation("");
         setMode("login");
       }
     } catch (requestError) {
+      if (requestError instanceof ApiClientError && requestError.code === "PASSWORD_RESET_REQUIRED") {
+        // Account migrated from the old server: offer the reset flow with the e-mail kept.
+        setPassword("");
+        setMode("reset-request");
+        setMessage(requestError.message);
+        return;
+      }
       setError(requestError instanceof ApiClientError ? requestError.message : t.requestFail);
     } finally {
       setBusy(false);
@@ -155,7 +167,7 @@ export function AuthForm() {
           </div>
 
           <form id="auth-form" onSubmit={submit} noValidate>
-            {mode !== "reset" && mode !== "verify" ? (
+            {mode !== "verify" ? (
               <div className="auth-field">
                 <label htmlFor="auth-email">E-mail</label>
                 <input id="auth-email" type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} />

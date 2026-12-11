@@ -16,7 +16,7 @@ import { type GeneratedAdaptiveQuestion } from "@/lib/mercury-adaptive-provider"
 import { T_SKILLS_PAIRWISE_BANK_V1 } from "@/lib/t-skills/content-v4";
 import { T_SKILLS_TEEN_VERSION_IDS, T_SKILLS_TEST_ID, T_SKILLS_VERSION_IDS, isTSkillsTeenVersion } from "@/lib/t-skills/versions";
 import { buildTeenDemoData, teenPairwiseItemsForAssessmentVersion } from "@/lib/t-skills/teen/runtime";
-import { useSiteLang } from "@/lib/site-lang";
+import { SITE_LANG_KEY, useSiteLang } from "@/lib/site-lang";
 import { CTRL_STRINGS, translateControllerStatus } from "@/lib/site-strings";
 import type { AdaptiveQuestion, OnboardingContext } from "@/lib/t-skills/contracts";
 import { findPendingItem, pendingForSession, replacePending } from "@/lib/response-retry-queue";
@@ -100,7 +100,7 @@ export function useOrbitaController({
   };
   const [reportId, setReportId] = useState<string | undefined>(initialReportId);
   const [responses, setResponses] = useState<ResponseMap>({});
-  const [coreItems, setCoreItems] = useState<AssessmentItem[]>([...CORE60_BANK]);
+  const [coreItems, setCoreItems] = useState<AssessmentItem[]>(() => [...teenPairwiseItemsForAssessmentVersion(T_SKILLS_TEEN_VERSION_IDS.assessment)]);
   const [adaptiveQuestionSnapshots, setAdaptiveQuestionSnapshots] = useState<Array<GeneratedAdaptiveQuestion | AdaptiveQuestion>>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [adaptiveIndex, setAdaptiveIndex] = useState(0);
@@ -133,6 +133,8 @@ export function useOrbitaController({
   const questionStartedAt = useRef(0);
   const sessionIdRef = useRef(initialSessionId);
   const reportIdRef = useRef(initialReportId);
+  const autosaveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSubmittingQuestionRef = useRef(false);
   const { pendingRef, serverSavedRef, persistPendingResponse } = useAssessmentQueue({ onStatus: setAutosaveStatus, savedText: st.saved, offlineText: st.offline });
   const webMcpStateRef = useRef({ sessionId: undefined as string | undefined, phase, view, answered: 0, coreAnswered: 0, adaptiveCount: 0, activeItemId: undefined as string | undefined });
   const webMcpActionsRef = useRef<{ start: () => Promise<void>; submit: (value: number) => Promise<void> }>({ start: async () => undefined, submit: async () => undefined });
@@ -343,6 +345,15 @@ export function useOrbitaController({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (autosaveDebounceRef.current) {
+        clearTimeout(autosaveDebounceRef.current);
+        autosaveDebounceRef.current = null;
+      }
+    };
+  }, []);
+
   const saveResponse = (value: number, waitForServer = false) => {
     if (!activeItem || !sessionIdRef.current || demoMode) return;
     const activeItemId = itemKey(activeItem);
@@ -351,7 +362,13 @@ export function useOrbitaController({
     if (responses[activeItemId] === value) {
       const existing = findPendingItem(pendingRef.current, sessionIdRef.current, activeItemId);
       if (existing) setAutosaveStatus(st.saving);
-      if (waitForServer && existing) return persistPendingResponse(existing);
+      if (waitForServer && existing) {
+        if (autosaveDebounceRef.current) {
+          clearTimeout(autosaveDebounceRef.current);
+          autosaveDebounceRef.current = null;
+        }
+        return persistPendingResponse(existing);
+      }
       return;
     }
     const responseTimeMs = Math.max(0, Date.now() - questionStartedAt.current);
@@ -368,9 +385,24 @@ export function useOrbitaController({
     writePendingResponses(pendingRef.current);
     setResponses((current) => ({ ...current, [activeItemId]: value }));
     setAutosaveStatus(st.saving);
-    const request = persistPendingResponse(pending);
-    if (waitForServer) return request;
-    void request.catch(() => undefined);
+
+    if (autosaveDebounceRef.current) {
+      clearTimeout(autosaveDebounceRef.current);
+      autosaveDebounceRef.current = null;
+    }
+
+    if (waitForServer) return persistPendingResponse(pending);
+
+    // Дебаунс фонового автосохранения (350мс): если пользователь быстро переключает
+    // или ведёт пальцем по шкале, на сервер отправляется только итоговый выбор,
+    // исключая перегрузку лимита запросов.
+    autosaveDebounceRef.current = setTimeout(() => {
+      autosaveDebounceRef.current = null;
+      const latestPending = findPendingItem(pendingRef.current, sessionIdRef.current, activeItemId);
+      if (latestPending) {
+        void persistPendingResponse(latestPending).catch(() => undefined);
+      }
+    }, 350);
   };
 
   const beginAssessment = async () => {
@@ -435,41 +467,51 @@ export function useOrbitaController({
   };
 
   const nextQuestion = async (responseOverride?: number) => {
+    if (isSubmittingQuestionRef.current) return;
+    if (autosaveDebounceRef.current) {
+      clearTimeout(autosaveDebounceRef.current);
+      autosaveDebounceRef.current = null;
+    }
     const currentItemId = activeItem ? itemKey(activeItem) : undefined;
     const currentResponse = typeof responseOverride === "number" ? responseOverride : currentItemId ? responses[currentItemId] : undefined;
     if (!activeItem || !currentItemId || typeof currentResponse !== "number") return;
-    const pending = findPendingItem(pendingRef.current, sessionIdRef.current, currentItemId);
-    if (pending) {
-      try {
-        await persistPendingResponse(pending);
-      } catch (error) {
-        setRequestError(error instanceof ApiClientError ? error.message : st.errUnconfirmed);
-        return;
-      }
-    }
-    if (!currentItemId || !serverSavedRef.current.has(currentItemId)) return;
-    if (phase === "core") {
-      const nextIndex = questionIndex + 1;
-      if (nextIndex >= coreItems.length) {
-        await finishCore();
-      } else {
-        questionStartedAt.current = Date.now();
-        setElapsedSeconds(0);
-        setQuestionIndex(nextIndex);
-        // Без промежуточных пауз: непрерывный поток вопросов.
-        const block = coreItems.length === 60 ? nextIndex / 20 : coreItems.length === 67 ? nextIndex / 20 : nextIndex / 50;
-        if (Number.isInteger(block)) {
-          trackOptionalAnalytics({ name: "block_completed", assessment_id: sessionIdRef.current, metadata: { block } });
+    isSubmittingQuestionRef.current = true;
+    try {
+      const pending = findPendingItem(pendingRef.current, sessionIdRef.current, currentItemId);
+      if (pending) {
+        try {
+          await persistPendingResponse(pending);
+        } catch (error) {
+          setRequestError(error instanceof ApiClientError ? error.message : st.errUnconfirmed);
+          return;
         }
       }
-    } else {
-      const nextIndex = adaptiveIndex + 1;
-      if (nextIndex >= adaptiveItems.length) await completeAdaptive();
-      else {
-        questionStartedAt.current = Date.now();
-        setElapsedSeconds(0);
-        setAdaptiveIndex(nextIndex);
+      if (!currentItemId || !serverSavedRef.current.has(currentItemId)) return;
+      if (phase === "core") {
+        const nextIndex = questionIndex + 1;
+        if (nextIndex >= coreItems.length) {
+          await finishCore();
+        } else {
+          questionStartedAt.current = Date.now();
+          setElapsedSeconds(0);
+          setQuestionIndex(nextIndex);
+          // Без промежуточных пауз: непрерывный поток вопросов.
+          const block = coreItems.length === 60 ? nextIndex / 20 : coreItems.length === 67 ? nextIndex / 20 : nextIndex / 50;
+          if (Number.isInteger(block)) {
+            trackOptionalAnalytics({ name: "block_completed", assessment_id: sessionIdRef.current, metadata: { block } });
+          }
+        }
+      } else {
+        const nextIndex = adaptiveIndex + 1;
+        if (nextIndex >= adaptiveItems.length) await completeAdaptive();
+        else {
+          questionStartedAt.current = Date.now();
+          setElapsedSeconds(0);
+          setAdaptiveIndex(nextIndex);
+        }
       }
+    } finally {
+      isSubmittingQuestionRef.current = false;
     }
   };
 
@@ -606,15 +648,28 @@ export function useOrbitaController({
       window.print();
       return;
     }
+    const lang = (typeof window !== "undefined" && localStorage.getItem(SITE_LANG_KEY) === "kk")
+      || (typeof document !== "undefined" && document.documentElement.lang === "kk")
+      ? "kk"
+      : "ru";
     try {
-      const link = await apiJson<{ download_path: string }>(`/api/reports/${encodeURIComponent(reportIdRef.current)}/download-link`, { method: "POST" });
-      const response = await fetch(link.download_path, { credentials: "include" });
-      if (!response.ok) throw new ApiClientError("PDF_DOWNLOAD_FAILED", "Не удалось скачать PDF.");
-      const blob = await response.blob();
+      // The PDF is rendered in the browser: on the Workers Free plan a server-side
+      // render (0.6–1 s CPU) would exceed the 10 ms per-request CPU limit.
+      let pdfProfile = profile;
+      let pdfReport = report;
+      if (!pdfProfile || !pdfReport) {
+        const payload = await apiJson<ReportPayload>(`/api/reports/${encodeURIComponent(reportIdRef.current)}`);
+        pdfProfile = payload.score ?? undefined;
+        pdfReport = payload.report ?? undefined;
+      }
+      if (!pdfProfile || !pdfReport) throw new ApiClientError("PDF_NOT_READY", "Отчёт ещё готовится. Попробуйте через минуту.");
+      const { buildReportPdf } = await import("@/lib/pdf-generator");
+      const bytes = await buildReportPdf(pdfProfile, pdfReport, lang);
+      const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `t-skills-${reportIdRef.current}.pdf`;
+      anchor.download = lang === "kk" ? `t-skills-${reportIdRef.current}-kk.pdf` : `t-skills-${reportIdRef.current}.pdf`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -681,7 +736,15 @@ export function useOrbitaController({
   }, [view, phase, questionIndex, adaptiveIndex]);
 
   useEffect(() => {
-    if (view !== "checkout" && view !== "support" && view !== "account") return;
+    let cancelled = false;
+    void apiJson<PublicCatalog>("/api/catalog")
+      .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (view !== "checkout" && view !== "support" && view !== "account" && view !== "privacy" && view !== "terms" && view !== "methodology") return;
     let cancelled = false;
     void apiJson<PublicCatalog>("/api/catalog")
       .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
@@ -817,7 +880,7 @@ export function useOrbitaController({
     phase,
     reportId,
     questionIndex,
-    coreItemCount: coreItems.length,
+    coreItemCount: profile?.coreAnswered || (profile?.versions?.assessment ? coreItemsForVersion(profile.versions.assessment).length : coreItems.length),
     adaptiveIndex,
     adaptiveItems,
     activeItem,
