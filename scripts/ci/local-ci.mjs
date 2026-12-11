@@ -165,6 +165,7 @@ async function verify(ref) {
     { id: "lint", cmd: "npm run lint", blocking: true, timeoutMin: 10 },
     { id: "build", cmd: "npm run build", blocking: true, timeoutMin: 20 },
     scripts["test:bcc-local"] && { id: "bcc-local", cmd: "npm run test:bcc-local", blocking: true, timeoutMin: 10 },
+    scripts["test:auth-local"] && { id: "auth-local", cmd: "npm run test:auth-local", blocking: true, timeoutMin: 10 },
     // Full API smoke against a local Worker (rebuilds itself, ~3 min).
     scripts["test:e2e"] && { id: "e2e", cmd: "npm run test:e2e", blocking: true, timeoutMin: 20 },
     // Fails until the legal values are provided (AGENTS.md §10); reported, not blocking.

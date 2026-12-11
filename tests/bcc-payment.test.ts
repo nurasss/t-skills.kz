@@ -17,7 +17,7 @@ import {
 } from "@/lib/bcc-payment";
 import { validatePaymentSnapshot } from "@/lib/payment-integrity";
 import { isAllowedBccGatewayUrl } from "@/lib/payment-url";
-import { contentSecurityPolicy } from "@/lib/security-headers";
+import { contentSecurityPolicy, httpsRedirectFor } from "@/lib/security-headers";
 
 const TEST_MAC_KEY = "00112233445566778899aabbccddeeff00112233";
 
@@ -180,6 +180,16 @@ test("BCC currency code: numeric by default, alphabetic on request, callbacks no
   assert.equal(normalizeBccCurrency("398"), "KZT");
   assert.equal(normalizeBccCurrency("kzt"), "KZT");
   assert.equal(normalizeBccCurrency("840"), "USD");
+});
+
+test("plain HTTP is redirected to HTTPS except on loopback hosts", () => {
+  const redirect = httpsRedirectFor(new Request("http://t-skills.kz/auth?mode=login"));
+  assert.equal(redirect?.status, 308);
+  assert.equal(redirect?.headers.get("Location"), "https://t-skills.kz/auth?mode=login");
+  assert.equal(httpsRedirectFor(new Request("https://t-skills.kz/")), null);
+  assert.equal(httpsRedirectFor(new Request("http://127.0.0.1:8799/")), null);
+  assert.equal(httpsRedirectFor(new Request("http://localhost:3000/")), null);
+  assert.equal(httpsRedirectFor(new Request("http://app.localhost:3000/")), null);
 });
 
 test("CSP form-action lets the redirect page post to BCC gateways on non-default ports", () => {

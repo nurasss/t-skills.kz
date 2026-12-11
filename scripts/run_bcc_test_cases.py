@@ -26,7 +26,7 @@ CURRENCY = "398"
 BASE_URL = "https://test3ds.bcc.kz:5445/cgi-bin/cgi_link"
 BACKREF = "https://t-skills.kz/thank-you"
 NOTIFY_URL = "https://t-skills.kz:443/api/payments/webhook"
-CLIENT_IP = "178.88.110.45"
+CLIENT_IP = os.environ.get("BCC_TEST_CLIENT_IP", "127.0.0.1")
 M_INFO = "eyJicm93c2VyU2NyZWVuSGVpZ2h0IjogIjEwODAiLCAiYnJvd3NlclNjcmVlbldpZHRoIjogIjE5MjAiLCAibW9iaWxlUGhvbmUiOiB7ImNjIjogIjciLCAic3Vic2NyaWJlciI6ICI3MDAyMzMzMzMyIn0sICJiaWxsQWRkckxpbmUxIjogItGD0LsuINCQ0LrQvNC10YjQuNGCLCDQtC4gMTIifQ=="
 
 def hmac_sha1(fields):

@@ -1,6 +1,6 @@
 import { getD1, getRuntimeEnv } from "@/db";
 import type { Viewer } from "@/lib/server-auth";
-import { isLocalAuthEnvironment, shouldUseSecureSessionCookie } from "@/lib/auth-utils";
+import { constantTimeTokenEqual, isLocalAuthEnvironment, shouldUseSecureSessionCookie } from "@/lib/auth-utils";
 
 export { constantTimeTokenEqual, safeReturnTo } from "@/lib/auth-utils";
 
@@ -100,6 +100,33 @@ export function clearCsrfCookie(response: Response) {
 
 export function csrfCookieValue(request: Request) {
   return cookieValue(request, CSRF_COOKIE);
+}
+
+/**
+ * Ties an e-mail verification link to the browser that chose the password.
+ * Registration stores the SHA-256 of its verification token in an HttpOnly
+ * cookie; only that browser is signed in when the link is opened. Anywhere
+ * else the link still proves the mailbox, but the password (which may have
+ * been chosen by someone else who registered the address first) is replaced
+ * by a reset only the mailbox owner can complete.
+ */
+const VERIFY_BINDING_COOKIE = "orbita_verify";
+const VERIFY_BINDING_TTL_SECONDS = 24 * 60 * 60;
+
+export async function setVerificationBindingCookie(response: Response, verificationToken: string) {
+  response.headers.append("Set-Cookie", cookieString(VERIFY_BINDING_COOKIE, await sha256(verificationToken), VERIFY_BINDING_TTL_SECONDS));
+  return response;
+}
+
+export function clearVerificationBindingCookie(response: Response) {
+  response.headers.append("Set-Cookie", cookieString(VERIFY_BINDING_COOKIE, "", 0));
+  return response;
+}
+
+export async function verificationBoundToRequest(request: Request, verificationToken: string) {
+  const presented = cookieValue(request, VERIFY_BINDING_COOKIE);
+  if (!presented) return false;
+  return constantTimeTokenEqual(presented, await sha256(verificationToken));
 }
 
 export function setSessionCookie(response: Response, token: string) {

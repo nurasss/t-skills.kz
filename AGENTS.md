@@ -34,7 +34,7 @@
 | Хостинг | **Cloudflare Workers, бесплатный тариф (Free, $0)** |
 | Worker | `orbita-30-production` (env `production` в `wrangler.jsonc`) |
 | Домены | `https://t-skills.kz`, `https://www.t-skills.kz` (custom domains) |
-| Технический адрес | `https://orbita-30-production.<subdomain>.workers.dev` |
+| Технический адрес | нет: `workers_dev: false` для production (с 2026-12-12) |
 | База | Cloudflare D1 `orbita30-production` (binding `DB`) |
 | Файлы | Cloudflare R2 `orbita30-production` (binding `BUCKET`) |
 | DNS | полностью на Cloudflare |
@@ -50,7 +50,7 @@
 Есть ещё env `staging` (Worker `orbita-30-staging`, свои D1/R2) — сейчас не
 используется активно.
 
-**Старый VPS** (`kz-vps`, IP `194.238.42.177`, Docker + Caddy + SQLite) раньше
+**Старый VPS** (`kz-vps`, IP — у владельца сервера, в репозиторий не записываем; Docker + Caddy + SQLite) раньше
 обслуживал t-skills.kz. README и часть документов (`docs/VPS_DEPLOY.md`,
 `DEPLOYMENT_EVIDENCE.md`, `RUNBOOKS.md`) всё ещё описывают VPS как прод —
 **это устарело**. На 2026-12-11 VPS жив (SSH открыт), но контейнер приложения
@@ -169,6 +169,15 @@ docs/                    ADR, архитектура, деплой (частич
   - 600k (с VPS) на Workers проверить нельзя → логин отвечает
     `403 PASSWORD_RESET_REQUIRED`, форма сама переключается на «Забыли пароль?».
 - Регистрация требует подтверждения e-mail (без него логин → `EMAIL_NOT_VERIFIED`).
+- Защита от захвата аккаунта до регистрации владельца: регистрация ставит
+  HttpOnly-cookie `orbita_verify` = SHA-256 токена подтверждения. Ссылка
+  входит в аккаунт **только в этом браузере**; в любом другом — e-mail
+  подтверждается, пароль заменяется непригодным (`disabled$…`), сессии
+  отзываются и выдаётся ссылка сброса (`/auth?mode=reset&verified=1#token=…`).
+  Повторная регистрация/повторное письмо аннулируют прежние ссылки
+  (`createAuthToken`). Проверка: `npm run test:auth-local` (15 проверок).
+- `EMAIL_PROVIDER=log` — только локально: печатает письма в лог Worker.
+- HTTP → HTTPS: Worker отвечает 308 на любой `http://` не-loopback запрос.
 - Сброс пароля: форма спрашивает e-mail (он — соль proof); сервер сверяет его
   с владельцем токена.
 - Регистрация открыта: `PUBLIC_SIGNUP_ENABLED=true`, `REGISTRATION_MODE=hybrid`.
@@ -310,7 +319,7 @@ gh; запускать можно прямо из OneDrive-репозитори�
 - Рабочая копия — `C:\dev\t-skills-ci` (свой клон GitHub, `git clean` перед
   каждым прогоном, `npm ci` только при смене `package-lock.json`), логи —
   `C:\dev\t-skills-ci-logs\<время>-<sha>\`.
-- Шаги: install → typecheck → unit → lint → build → bcc-local → e2e →
+- Шаги: install → typecheck → unit → lint → build → bcc-local → auth-local → e2e →
   deploy-config (последний пока не блокирует — нет юр. значений).
 - Результат пишется в GitHub как commit status `local-ci` и `local-ci/<шаг>`
   — видно в PR как проверки. Нужен `gh auth login`.
@@ -413,13 +422,13 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
 
 ### 3) Вернуть старые аккаунты (с VPS)
 Все аккаунты/тесты/отчёты до переезда — только в SQLite на старом VPS
-(`194.238.42.177`; Docker-том `vps_tskills-data` → `/data/app.db`; бэкапы
+(IP у владельца; Docker-том `vps_tskills-data` → `/data/app.db`; бэкапы
 `/opt/t-skills-backups/*.tgz`, `~/t-skills-backups/app-pre-teen-20260926.db`).
 У текущего пользователя SSH-доступа нет — нужен владелец сервера или хостинг.
 
 1. Владелец на VPS:
    `docker run --rm -v vps_tskills-data:/data -v /root:/out ubuntu tar czf /out/tskills-data-export.tgz -C /data .`
-   и скачать: `scp root@194.238.42.177:/root/tskills-data-export.tgz .`
+   и скачать: `scp <user>@<vps-ip>:/root/tskills-data-export.tgz .`
    (логин может быть не `root`). Архив содержит ПДн и хеши — не пересылать по
    почте/мессенджерам.
 2. Распаковать, взять `app.db` (+ `app.db-wal`/`-shm`, если есть — держать
@@ -462,7 +471,22 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
 6. Деплой → реальная оплата на минимальную сумму → заказ `PAID`, доступ к
    тесту выдан → возврат в кабинете банка → заказ `REFUNDED`.
 
-### 5) Известные проблемы (не блокеры)
+### 5) Безопасность (аудит 2026-12-12)
+Исправлено в коде: захват аккаунта до регистрации, HTTP без переадресации,
+второй публичный адрес `workers.dev`, Next.js 16.5.1, личные данные/IP в
+файлах репозитория (в истории git остаются). Осталось — делает пользователь:
+- **Репозиторий GitHub публичный** — сделать приватным (в истории — IP VPS,
+  личный e-mail владельца, детали инфраструктуры).
+- Cloudflare: SSL/TLS → Edge Certificates → **Always Use HTTPS**; Security →
+  WAF → **Rate limiting rule** на `/api/*` (Free: одно правило) — иначе можно
+  исчерпать дневные лимиты Free (100k запросов Worker, 100k записей D1).
+- 2FA на Cloudflare, GitHub, Resend.
+- Старый VPS: закрыть SSH или выключить после переноса аккаунтов.
+- `zod` 3.x: advisory про исчерпание памяти лечится только v4 (смягчено
+  лимитами размера тела запроса) — отдельная задача.
+- Нет `/.well-known/security.txt` и `SECURITY_CONTACT_EMAIL`.
+
+### 6) Известные проблемы (не блокеры)
 - `npm run deploy:config-check` падает на текущем `wrangler.jsonc`: нет
   `SECURITY_CONTACT_EMAIL`, 16 юридических значений (`SUPPORT_CONTACT`,
   `LEGAL_*`), `LEGAL_DOCUMENTS_APPROVED=false` в production, нет

@@ -57,6 +57,7 @@ export function AuthForm() {
       const requestedInviteToken = params.get("invite_token") ?? fragment.get("invite_token");
       if (requestedMode === "register" || requestedMode === "reset" || requestedMode === "login" || requestedMode === "verify") setMode(requestedMode);
       if (requestedMode === "reset" && requestedToken) setToken(requestedToken);
+      if (requestedMode === "reset" && params.get("verified") === "1") setMessage(t.verifiedSetPassword);
       if (requestedInviteToken) {
         setInviteToken(requestedInviteToken);
         setMode("register");

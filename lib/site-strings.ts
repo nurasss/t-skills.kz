@@ -48,7 +48,7 @@ export const AUTH_STRINGS: Dict<{
   password: string; show: string; hide: string; min12: string; repeat: string; mismatch: string;
   invite: string; inviteHelp: string; consents: string; termsRow: string; termsLink: string;
   privacyRow: string; privacyLink: string;
-  verifyFail: string; requestFail: string; sendFail: string; emailFail: string; termsError: string;
+  verifyFail: string; verifiedSetPassword: string; requestFail: string; sendFail: string; emailFail: string; termsError: string;
   checking: string; login: string; create: string; sendLink: string; savePassword: string;
   checkingLink: string; invalidLink: string;
   forgot: string; backToLogin: string; createAccount: string; resend: string;
@@ -81,6 +81,7 @@ export const AUTH_STRINGS: Dict<{
     privacyRow: "Я ознакомился(ась) с",
     privacyLink: "политикой конфиденциальности",
     verifyFail: "Не удалось подтвердить e-mail.",
+    verifiedSetPassword: "E-mail подтверждён. Ссылка открыта не в том браузере, где создавали аккаунт, поэтому для защиты задайте пароль заново.",
     requestFail: "Не удалось выполнить запрос.",
     sendFail: "Не удалось отправить письмо.",
     emailFail: "Не удалось подтвердить e-mail.",
@@ -129,6 +130,7 @@ export const AUTH_STRINGS: Dict<{
     privacyRow: "Таныстым:",
     privacyLink: "құпиялылық саясатымен",
     verifyFail: "Электрондық пошта расталмады.",
+    verifiedSetPassword: "Электрондық пошта расталды. Сілтеме аккаунт жасалған браузерде ашылмады, сондықтан қауіпсіздік үшін құпиясөзді қайта орнатыңыз.",
     requestFail: "Сұрауды орындау мүмкін болмады.",
     sendFail: "Хатты жіберу мүмкін болмады.",
     emailFail: "Электрондық пошта расталмады.",

@@ -61,7 +61,7 @@ CI Run ID: PENDING
 
 STAGING:
 Worker: orbita-30-staging
-URL: https://orbita-30-staging.bulatulynurasyl22.workers.dev
+URL: https://orbita-30-staging.<subdomain>.workers.dev
 D1: orbita30-staging
 R2: orbita30-staging (CREATED, private)
 Access: PASS (owner-only email policy; Service Auth policy for staging and production smoke tokens)
@@ -71,7 +71,7 @@ Backup/Restore: PENDING
 
 PRODUCTION:
 Worker: orbita-30-production
-URL: https://orbita-30-production.bulatulynurasyl22.workers.dev
+URL: https://orbita-30-production.<subdomain>.workers.dev
 D1: orbita30-production
 R2: orbita30-production (CREATED, private)
 Access: PASS (owner-only email policy; Service Auth policy for staging and production smoke tokens)
@@ -142,7 +142,7 @@ No secret values belong in this file.
 
 - Source synced local -> /opt/t-skills via rsync (same excludes; deploy/vps/.env kept; no deletions).
 - Previous image preserved as t-skills:vps-prev (bbe7b02b5ba2); new image 8c38cb1deb9b; container recreated healthy.
-- Fixes: long displayName middle-truncation (bul..22@gmail.com) with full value in title; ClientDate component removes toLocale* SSR/CSR hydration mismatches (verified in UTC+14).
+- Fixes: long displayName middle-truncation (e.g. fir..42@example.com) with full value in title; ClientDate component removes toLocale* SSR/CSR hydration mismatches (verified in UTC+14).
 - Verified: GET / 200 (new build markers), GET /api/catalog 200.
 - Rollback: docker tag t-skills:vps-prev t-skills:vps && compose up -d app.
 

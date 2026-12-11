@@ -56,7 +56,7 @@ export type AccountViewProps = {
 
 /**
  * Сокращение длинного имени/почты с сохранением узнаваемости:
- * "bulatulynurasyl22@gmail.com" -> "bul..22@gmail.com".
+ * "firstname.lastname42@example.com" -> "fir..42@example.com".
  * Короткие значения возвращаются как есть.
  */
 function shortenDisplayName(name: string): string {

@@ -48,8 +48,8 @@ promptVersion = mercury-adaptive-v1
 The GitHub + Cloudflare track is defined in `.github/workflows/deploy-staging.yml`, `.github/workflows/deploy-production.yml` and `wrangler.jsonc`. The current source uses first-party application authentication with isolated staging/production bindings, a non-payment `beta_free` entitlement, an explicit `ENTITLED` assessment state and payments/AI kill switches. The previous Cloudflare Access/dispatch-identity deployment is historical and must be redeployed before it can represent this source.
 
 - Production URL: `https://orbita-30.yzh905284.chatgpt.site`
-- Closed-beta staging Worker: `https://orbita-30-staging.bulatulynurasyl22.workers.dev`
-- Closed-beta production Worker: `https://orbita-30-production.bulatulynurasyl22.workers.dev`
+- Closed-beta staging Worker: `https://orbita-30-staging.<subdomain>.workers.dev`
+- Closed-beta production Worker: `https://orbita-30-production.<subdomain>.workers.dev`
 - Hosting project: `.openai/hosting.json` (`appgprj_6aa859a4ac588191b9560deef28958a9`)
 - Source is versioned in Git and published through the Sites `sites` remote.
 - On 2026-10-04, `t-skills.kz` was updated through `kz-vps` to Teen v2 image `a2f14aafdb22…`; migration 0024 is present, and public health/catalog/robots checks confirm the legal gate is closed. One unfinished v1 assessment was migrated to the corrected bridge without changing item layout or answers. Completed v1 reports remain unchanged and are flagged. The deployment came from a dirty worktree, so it is identified by image and runtime artifact hashes rather than a clean Git SHA. Cloudflare staging/production Workers still return Access redirects and have not been redeployed. Protected APIs require a verified first-party session; preview identity is accepted only in a fully local environment.

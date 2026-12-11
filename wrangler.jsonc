@@ -43,6 +43,7 @@
     },
     "production": {
       "name": "orbita-30-production",
+      "workers_dev": false,
       "routes": [
         { "pattern": "t-skills.kz", "custom_domain": true },
         { "pattern": "www.t-skills.kz", "custom_domain": true }

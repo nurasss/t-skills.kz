@@ -8,6 +8,27 @@ export function requestIdFrom(request: Request) {
   return crypto.randomUUID();
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Plain-HTTP requests to a public host are answered with a permanent redirect
+ * to HTTPS (308 keeps the method and body). HSTS alone only protects browsers
+ * that already visited over HTTPS. Local development (loopback, *.localhost)
+ * keeps working over HTTP.
+ */
+export function httpsRedirectFor(request: Request): Response | null {
+  const url = new URL(request.url);
+  if (url.protocol !== "http:") return null;
+  const host = url.hostname.toLowerCase();
+  if (LOOPBACK_HOSTS.has(host) || host.endsWith(".localhost")) return null;
+  url.protocol = "https:";
+  url.port = "";
+  return new Response(null, {
+    status: 308,
+    headers: { Location: url.toString(), "Cache-Control": "public, max-age=3600", "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload" },
+  });
+}
+
 export function createCspNonce() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return btoa(String.fromCharCode(...bytes));

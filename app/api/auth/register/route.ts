@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createAuthToken, registrationRequiresInvite, safeReturnTo, sessionTokenHash, trustedAppBaseUrl } from "@/lib/app-auth";
+import { createAuthToken, registrationRequiresInvite, safeReturnTo, sessionTokenHash, setVerificationBindingCookie, trustedAppBaseUrl } from "@/lib/app-auth";
 import { getD1 } from "@/db";
 import { errorResponse, rateLimitResponse, sameOriginOrResponse } from "@/lib/api-response";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
@@ -85,12 +85,15 @@ export async function POST(request: Request) {
     if (invite) {
       await database.prepare(`UPDATE auth_invites SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`).bind(Date.now(), invite.token_hash).run();
     }
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       delivered: delivery.delivered,
       message: "Если регистрация доступна, мы отправили инструкции на указанный адрес.",
       redirect_to: destination,
     }, { status: 202, headers: { "Cache-Control": "no-store" } });
+    // Only this browser (which chose the password) is signed in by the link.
+    await setVerificationBindingCookie(response, token);
+    return response;
   } catch (error) {
     return errorResponse(error);
   }

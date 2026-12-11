@@ -200,6 +200,12 @@ export async function sendTransactionalEmail(input: {
       throw new EmailDeliveryError("Transactional email action URL has an invalid origin.");
     }
   }
+  // Local smoke tests read one-time links from the Worker log; this provider is
+  // refused anywhere but a local development environment.
+  if ((env.EMAIL_PROVIDER ?? "").trim().toLowerCase() === "log" && isLocalAuthEnvironment(env)) {
+    console.log(`LOCAL_EMAIL ${JSON.stringify({ to: input.to, subject: input.subject, action_url: actionUrl.toString() })}`);
+    return { delivered: true };
+  }
   const from = env.EMAIL_FROM?.trim();
   if (!from) {
     if (isLocalAuthEnvironment(env)) return { delivered: false };

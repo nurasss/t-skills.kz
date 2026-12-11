@@ -1,11 +1,13 @@
 import handler from "vinext/server/fetch-handler";
 
 import { runRetentionSweep } from "@/lib/retention";
-import { applySecurityHeaders, contentSecurityPolicy, createCspNonce, requestIdFrom } from "@/lib/security-headers";
+import { applySecurityHeaders, contentSecurityPolicy, createCspNonce, httpsRedirectFor, requestIdFrom } from "@/lib/security-headers";
 import { logRequest } from "@/lib/observability";
 
 const worker = {
   async fetch(request: Request, env: Record<string, unknown>, ctx: ExecutionContext) {
+    const httpsRedirect = httpsRedirectFor(request);
+    if (httpsRedirect) return httpsRedirect;
     const requestId = requestIdFrom(request);
     const nonce = createCspNonce();
     const requestHeaders = new Headers(request.headers);
