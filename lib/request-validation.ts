@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { PASSWORD_PROOF_PATTERN } from "@/lib/password-proof";
 import { requestIdFrom } from "@/lib/security-headers";
 
 export type ParsedBody<T> =
@@ -37,10 +38,14 @@ export async function readRequestText(request: Request, maxBytes: number) {
   }
 }
 
+/** Client-derived PBKDF2 proof (lib/password-proof.ts); refreshing the page fetches the client that sends it. */
+const passwordProofField = z.string().regex(PASSWORD_PROOF_PATTERN, "Обновите страницу и попробуйте ещё раз.");
+
 export const authRegisterSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().max(128),
   password_confirmation: z.string().max(128),
+  password_proof: passwordProofField,
   terms_consent: z.boolean().refine((value) => value, "Примите условия использования."),
   privacy_consent: z.boolean().refine((value) => value, "Подтвердите ознакомление с политикой конфиденциальности."),
   invite_token: z.string().trim().max(256).optional(),
@@ -55,6 +60,7 @@ export const authRegisterSchema = z.object({
 export const authLoginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().max(128),
+  password_proof: passwordProofField,
   return_to: z.string().trim().max(512).optional(),
 }).strict();
 
@@ -74,8 +80,11 @@ export const emailVerificationSchema = z.object({
 
 export const passwordResetSchema = z.object({
   token: z.string().trim().min(32).max(256),
+  // The proof is salted with the account e-mail, so the reset form asks for it.
+  email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().max(128),
   password_confirmation: z.string().max(128),
+  password_proof: passwordProofField,
 }).strict().superRefine((value, context) => {
   if (value.password !== value.password_confirmation) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["password_confirmation"], message: "Пароли не совпадают." });

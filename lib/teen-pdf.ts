@@ -9,9 +9,10 @@ import { TEEN_ENT_V9_VERSION_IDS, TEEN_SUBJECTS, TEEN_TRAIT_IDS, TEEN_V1_FIX_VER
 import { teenRuntimeContent, type TeenRuntimeLocale } from "@/lib/t-skills/teen/runtime";
 import { TEEN_CAREER_CATALOG_V1, teenCareerEntry } from "@/lib/t-skills/teen/careers";
 import type { TeenReport } from "@/lib/t-skills/teen/report";
+import { PDF_FONT_URLS, pdfFontBytes, type PdfFontSources } from "@/lib/pdf-fonts";
 
-/** Шрифты инжектятся (Next `?inline` не работает под tsx-тестами). */
-export type TeenPdfFontData = { sans: Uint8Array | string; sansBold: Uint8Array | string; serif: Uint8Array | string };
+/** Шрифты передаются явно: в браузере — URL из /public/fonts, в тестах — байты TTF. */
+export type TeenPdfFontData = PdfFontSources;
 
 const ink = rgb(0.102, 0.094, 0.082);
 const muted = rgb(0.431, 0.396, 0.345);
@@ -21,28 +22,17 @@ const rule = rgb(0.788, 0.745, 0.651);
 
 type Fonts = { serif: PDFFont; sans: PDFFont; sansBold: PDFFont };
 
-function decodeDataUrl(value: string) {
-  const base64 = value.includes(",") ? value.slice(value.indexOf(",") + 1) : value;
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-async function fontBytes(data: Uint8Array | string) {
-  if (data instanceof Uint8Array) return data;
-  if (data.startsWith("data:")) return decodeDataUrl(data);
-  const response = await fetch(data);
-  if (!response.ok) throw new Error("TEEN_PDF_FONT_UNAVAILABLE");
-  return new Uint8Array(await response.arrayBuffer());
-}
-
 async function loadFonts(pdf: PDFDoc, fontData: TeenPdfFontData): Promise<Fonts> {
   pdf.registerFontkit(fontkit);
+  const [sansBytes, sansBoldBytes, serifBytes] = await Promise.all([
+    pdfFontBytes(fontData.sans, "TEEN_PDF_FONT_UNAVAILABLE"),
+    pdfFontBytes(fontData.sansBold, "TEEN_PDF_FONT_UNAVAILABLE"),
+    pdfFontBytes(fontData.serif, "TEEN_PDF_FONT_UNAVAILABLE"),
+  ]);
   const [sans, sansBold, serif] = await Promise.all([
-    pdf.embedFont(await fontBytes(fontData.sans)),
-    pdf.embedFont(await fontBytes(fontData.sansBold)),
-    pdf.embedFont(await fontBytes(fontData.serif)),
+    pdf.embedFont(sansBytes),
+    pdf.embedFont(sansBoldBytes),
+    pdf.embedFont(serifBytes),
   ]);
   return { sans, sansBold, serif };
 }
@@ -179,7 +169,7 @@ const TEEN_PDF_STRINGS: Record<TeenPdfLocale, {
   },
 };
 
-export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontData, locale: TeenPdfLocale = "ru"): Promise<Uint8Array> {
+export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontData = PDF_FONT_URLS, locale: TeenPdfLocale = "ru"): Promise<Uint8Array> {
   validateTeenReportPayload(report, locale);
   const t = TEEN_PDF_STRINGS[locale];
   const pdf = await PDFDocument.create();

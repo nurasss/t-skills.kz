@@ -24,7 +24,6 @@ import {
 } from "@/lib/mercury-adaptive-provider";
 import { ITEM_BANK, type Item } from "@/lib/item-bank";
 import { CORE60_BANK } from "@/lib/v2-item-bank";
-import { buildReportPdf } from "@/lib/pdf-generator";
 import { generateReportContent } from "@/lib/report-provider";
 import { validatePaymentSnapshot } from "@/lib/payment-integrity";
 import { isTelemetryEventName, sanitizeTelemetryMetadata, type TelemetryEventName } from "@/lib/analytics";
@@ -178,7 +177,10 @@ export type ReportRecord = {
   provider: string | null;
   score: ScoreProfile;
   report: ReportJSON | null;
+  /** The browser can render the PDF (report is complete). */
   pdfAvailable: boolean;
+  /** A PDF rendered by an earlier deployment is stored in R2 (legacy download route). */
+  storedPdfAvailable: boolean;
   generation: {
     promptVersion: string | null;
     modelId: string | null;
@@ -3040,32 +3042,28 @@ export async function generateReportForUser(reportId: string, viewer: Viewer) {
       reportVersion: versionSnapshot.report ?? score.versions.report,
       ...(careerReport ? { career: careerReport } : {}),
     } satisfies ReportJSON;
-    const pdfKey = `reports/${viewer.userId}/${reportId}.pdf`;
-    const pdf = await buildReportPdf(score, report);
-    const bucket = getR2();
-    await bucket.put(pdfKey, pdf, {
-      httpMetadata: {
-        contentType: "application/pdf",
-        contentDisposition: `attachment; filename="t-skills-${reportId}.pdf"`,
-        cacheControl: "private, max-age=300",
-      },
-      customMetadata: { reportId, userId: viewer.userId, scoreVersion: score.versions.scoring },
-    });
-    const kkPdfKey = pdfKey.endsWith(".pdf") ? pdfKey.replace(/\.pdf$/i, ".kk.pdf") : `${pdfKey}.kk.pdf`;
-    await bucket.delete(kkPdfKey).catch(() => {});
+    // The PDF is rendered in the browser from report_json (lib/pdf-generator.ts):
+    // server-side rendering costs 0.6–1 s of CPU, far above the Workers Free
+    // 10 ms limit, and would kill this request before the report is saved.
+    // Any PDF stored by an earlier deployment is now stale, so drop it.
+    if (row.pdf_key) {
+      const bucket = getR2();
+      const staleKeys = [row.pdf_key, row.pdf_key.replace(/\.pdf$/i, ".kk.pdf")];
+      // One key per call: the VPS file adapter does not accept key arrays.
+      await Promise.all(staleKeys.map((key) => bucket.delete(key).catch(() => {})));
+    }
     const timestamp = now();
     const purgeAfter = purgeAfterFrom(timestamp, retentionDaysFrom(getRuntimeEnv().RETENTION_DAYS));
     await database
       .prepare(
       `UPDATE reports SET status = 'COMPLETE', provider = ?, report_json = ?,
-                pdf_key = ?, prompt_version = ?, model_id = ?, input_hash = ?,
+                pdf_key = NULL, prompt_version = ?, model_id = ?, input_hash = ?,
                 output_hash = ?, validation_result = ?, error_code = NULL, updated_at = ?
          WHERE id = ? AND user_id = ?`,
       )
       .bind(
         generated.provider,
         JSON.stringify(report),
-        pdfKey,
         generated.promptVersion,
         generated.modelId,
         generated.inputHash,
@@ -3125,7 +3123,9 @@ export async function getReportForUser(reportId: string, viewer: Viewer): Promis
     provider: row.provider,
     score: normalizeScoreProfile(parseJson<ScoreProfile | null>(row.score_json, null)),
     report: parseJson<ReportJSON | null>(row.report_json, null),
-    pdfAvailable: Boolean(row.pdf_key),
+    // The browser renders the PDF from score + report, so it is available as soon as the report is.
+    pdfAvailable: row.status === "COMPLETE" && Boolean(row.report_json),
+    storedPdfAvailable: Boolean(row.pdf_key),
     generation: {
       promptVersion: row.prompt_version,
       modelId: row.model_id,
@@ -3155,9 +3155,9 @@ export async function getReportPdfForUser(reportId: string, viewer: Viewer, loca
   await ensureUser(viewer);
   const database = ensureDatabase();
   const row = await database
-    .prepare(`SELECT pdf_key, score_json, report_json FROM reports WHERE id = ? AND user_id = ? LIMIT 1`)
+    .prepare(`SELECT pdf_key FROM reports WHERE id = ? AND user_id = ? LIMIT 1`)
     .bind(reportId, viewer.userId)
-    .first<{ pdf_key: string | null; score_json: string | null; report_json: string | null }>();
+    .first<{ pdf_key: string | null }>();
   if (!row) throw new StoreError("REPORT_NOT_FOUND", 404);
   if (!row.pdf_key) throw new StoreError("PDF_NOT_READY", 409);
   const targetKey = locale === "kk"
@@ -3170,28 +3170,8 @@ export async function getReportPdfForUser(reportId: string, viewer: Viewer, loca
     console.error("pdf_storage_read_failed", { error_code: "PDF_STORAGE_READ_FAILED" });
     throw new StoreError("PDF_STORAGE_UNAVAILABLE", 503);
   }
-  if (!object && locale === "kk" && row.score_json && row.report_json) {
-    const score = normalizeScoreProfile(parseJson<ScoreProfile | null>(row.score_json, null));
-    const report = parseJson<ReportJSON | null>(row.report_json, null);
-    if (score && report) {
-      try {
-        const pdfBytes = await buildReportPdf(score, report, "kk");
-        const bucket = getR2();
-        await bucket.put(targetKey, pdfBytes, {
-          httpMetadata: {
-            contentType: "application/pdf",
-            contentDisposition: `attachment; filename="t-skills-${reportId}-kk.pdf"`,
-            cacheControl: "private, max-age=300",
-          },
-          customMetadata: { reportId, userId: viewer.userId, scoreVersion: score.versions.scoring, locale: "kk" },
-        });
-        object = await bucket.get(targetKey);
-      } catch {
-        console.error("pdf_kk_generation_failed", { error_code: "PDF_KK_GENERATION_FAILED" });
-        throw new StoreError("PDF_STORAGE_UNAVAILABLE", 503);
-      }
-    }
-  }
+  // Only PDFs stored by earlier deployments are served here; new PDFs are rendered
+  // in the browser (rendering on a Free-plan Worker exceeds the CPU limit).
   if (!object) throw new StoreError("PDF_NOT_FOUND", 404);
   return object;
 }

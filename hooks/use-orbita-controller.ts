@@ -653,13 +653,19 @@ export function useOrbitaController({
       ? "kk"
       : "ru";
     try {
-      const link = await apiJson<{ download_path: string }>(`/api/reports/${encodeURIComponent(reportIdRef.current)}/download-link`, {
-        method: "POST",
-        body: JSON.stringify({ locale: lang }),
-      });
-      const response = await fetch(link.download_path, { credentials: "include" });
-      if (!response.ok) throw new ApiClientError("PDF_DOWNLOAD_FAILED", "Не удалось скачать PDF.");
-      const blob = await response.blob();
+      // The PDF is rendered in the browser: on the Workers Free plan a server-side
+      // render (0.6–1 s CPU) would exceed the 10 ms per-request CPU limit.
+      let pdfProfile = profile;
+      let pdfReport = report;
+      if (!pdfProfile || !pdfReport) {
+        const payload = await apiJson<ReportPayload>(`/api/reports/${encodeURIComponent(reportIdRef.current)}`);
+        pdfProfile = payload.score ?? undefined;
+        pdfReport = payload.report ?? undefined;
+      }
+      if (!pdfProfile || !pdfReport) throw new ApiClientError("PDF_NOT_READY", "Отчёт ещё готовится. Попробуйте через минуту.");
+      const { buildReportPdf } = await import("@/lib/pdf-generator");
+      const bytes = await buildReportPdf(pdfProfile, pdfReport, lang);
+      const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;

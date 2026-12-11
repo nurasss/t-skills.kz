@@ -15,7 +15,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const rate = await consumeRateLimit({ userId: viewer.userId, scope: "pdf-link", limit: 30, windowMs: 5 * 60 * 1000 });
     if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
     const report = await getReportForUser(id, viewer);
-    if (!report.pdfAvailable) throw new StoreError("PDF_NOT_READY", 409);
+    // Legacy path: only PDFs stored by earlier deployments. New PDFs are rendered in the browser.
+    if (!report.storedPdfAvailable) throw new StoreError("PDF_NOT_READY", 409);
     const rawBody = await request.text().catch(() => "");
     let locale: "ru" | "kk" = "ru";
     if (rawBody.trim()) {

@@ -1,14 +1,9 @@
 import { PDFDocument, PageSizes, rgb, type PDFDocument as PDFDoc, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import robotoData from "@expo-google-fonts/roboto/400Regular/Roboto_400Regular.ttf?inline";
-import robotoBoldData from "@expo-google-fonts/roboto/700Bold/Roboto_700Bold.ttf?inline";
-// Newsreader и PT Serif сознательно НЕ используются: у первого нет кириллицы,
-// второй pdf-lib сабсетит с потерей глифов. Lora покрывает кириллицу и
-// корректно встраивается (проверено рендером).
-import loraData from "@expo-google-fonts/lora/400Regular/Lora_400Regular.ttf?inline";
 
 import type { ReportJSON, ScoreProfile } from "@/lib/assessment-engine";
 import { legacyTraitKk } from "@/lib/adult-kk";
+import { PDF_FONT_URLS, pdfFontBytes, type PdfFontSources } from "@/lib/pdf-fonts";
 import { OB_STRINGS } from "@/lib/site-strings";
 import { TEEN_CAREER_CATALOG_V1, teenCareerEntry } from "@/lib/t-skills/teen/careers";
 import { teenTraitName } from "@/lib/t-skills/teen/runtime";
@@ -56,20 +51,6 @@ type Fonts = { serif: PDFFont; sans: PDFFont; sansBold: PDFFont; totalPages: num
 type PdfSection = { label: string; body: string };
 type PdfPageSpec = { kicker: string; title: string; lead?: string; sections?: PdfSection[] };
 
-function decodeDataUrl(value: string) {
-  const base64 = value.includes(",") ? value.slice(value.indexOf(",") + 1) : value;
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-async function fontBytes(data: string) {
-  if (data.startsWith("data:")) return decodeDataUrl(data);
-  const response = await fetch(data);
-  if (!response.ok) throw new Error("PDF_FONT_UNAVAILABLE");
-  return new Uint8Array(await response.arrayBuffer());
-}
 
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
   const words = text.replace(/\s+/g, " ").trim().split(" ");
@@ -847,7 +828,11 @@ function profilePages(pdf: PDFDoc, fonts: Fonts, traits: ScoreProfile["traits"],
   return pageNumber;
 }
 
-export async function buildReportPdf(profile: ScoreProfile, report: ReportJSON, locale: PdfLocale = "ru") {
+/**
+ * Renders the adult report PDF. Runs in the browser in production (see
+ * lib/pdf-fonts.ts); never call it from a Worker request path.
+ */
+export async function buildReportPdf(profile: ScoreProfile, report: ReportJSON, locale: PdfLocale = "ru", fontData: PdfFontSources = PDF_FONT_URLS) {
   const t = PDF_STRINGS[locale];
   const pdf = await PDFDocument.create();
   pdf.setCreationDate(new Date(0));
@@ -857,9 +842,9 @@ export async function buildReportPdf(profile: ScoreProfile, report: ReportJSON, 
   const hasCareer = Boolean(report.career?.ranking.length);
   const fonts: Fonts = {
     totalPages: BASE_PAGES + (hasCareer ? 1 : 0),
-    serif: await pdf.embedFont(await fontBytes(loraData), { subset: true }),
-    sans: await pdf.embedFont(await fontBytes(robotoData), { subset: true }),
-    sansBold: await pdf.embedFont(await fontBytes(robotoBoldData), { subset: true }),
+    serif: await pdf.embedFont(await pdfFontBytes(fontData.serif), { subset: true }),
+    sans: await pdf.embedFont(await pdfFontBytes(fontData.sans), { subset: true }),
+    sansBold: await pdf.embedFont(await pdfFontBytes(fontData.sansBold), { subset: true }),
   };
   coverPage(pdf, fonts, profile, report, locale);
   const taxonomy = taxonomyForAssessmentVersion(report.assessmentVersion);

@@ -257,13 +257,10 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
     setPdfBusy(true);
     setPdfError(undefined);
     try {
-      const response = await fetch("/api/teen/pdf", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ report, locale }),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
+      // Rendered in the browser: a server-side render exceeds the Workers Free CPU limit.
+      const { renderTeenPdf } = await import("@/lib/teen-pdf");
+      const bytes = await renderTeenPdf(report, undefined, locale);
+      const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;

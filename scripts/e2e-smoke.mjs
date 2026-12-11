@@ -236,26 +236,12 @@ try {
   const publicFaq = await request("/api/content?content_key=faq&locale=ru");
   assert(Array.isArray(publicFaq.body) && publicFaq.body[0]?.published?.title === "FAQ v2", "public CMS exposes the published FAQ title and payload");
 
-  const malformedTeenPdf = await request("/api/teen/pdf", { method: "POST", body: "{" });
-  assert(malformedTeenPdf.response.status === 400 && malformedTeenPdf.body?.error === "INVALID_BODY", "malformed teen PDF JSON is a client error");
-  const invalidTeenPdf = await request("/api/teen/pdf", { method: "POST", body: JSON.stringify({ report: {} }) });
-  assert(invalidTeenPdf.response.status === 422 && invalidTeenPdf.body?.error === "INVALID_REPORT", "invalid teen PDF report is rejected safely");
-  const oversizedChunk = new Uint8Array(1024 * 1024 + 1024);
-  const oversizedPdfBody = new ReadableStream({
-    start(controller) {
-      controller.enqueue(oversizedChunk);
-      controller.enqueue(oversizedChunk);
-      controller.close();
-    },
-  });
-  const oversizedTeenPdf = await fetch(`${baseUrl}/api/teen/pdf`, {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: baseUrl },
-    body: oversizedPdfBody,
-    duplex: "half",
-    signal: AbortSignal.timeout(15000),
-  });
-  assert(oversizedTeenPdf.status === 413, "streamed teen PDF request is stopped at the byte limit");
+  // Teen PDFs are rendered in the browser; the server-side endpoint is gone and
+  // the fonts it needs are plain static assets.
+  const removedTeenPdf = await request("/api/teen/pdf", { method: "POST", body: "{}" });
+  assert(removedTeenPdf.response.status === 404 || removedTeenPdf.response.status === 405, "server-side teen PDF rendering is not exposed");
+  const pdfFont = await fetch(`${baseUrl}/fonts/Roboto_400Regular.ttf`, { signal: AbortSignal.timeout(15000) });
+  assert(pdfFont.status === 200 && (await pdfFont.arrayBuffer()).byteLength > 100_000, "PDF fonts are served as static assets");
 
   const teenHeaders = { "x-orbita-preview-user": teenUserId };
   const teenAssessment = await request("/api/assessments", {
@@ -437,19 +423,14 @@ try {
   assert(regenerated.response.status === 200 && regenerated.body?.score_unchanged === true, "report regeneration does not rescore");
   const reportAfterRegeneration = await request(`/api/reports/${reportId}`);
   assert(JSON.stringify(reportAfterRegeneration.body?.score) === JSON.stringify(reportBeforeRegeneration.body?.score), "regeneration keeps frozen score JSON");
+  // PDFs are rendered in the browser from score + report; the server no longer
+  // renders them (Workers Free CPU limit), so a new report has no stored PDF.
+  assert(reportAfterRegeneration.body?.pdf_available === true && reportAfterRegeneration.body?.report && reportAfterRegeneration.body?.score, "report payload carries everything the browser PDF renderer needs");
   const link = await request(`/api/reports/${reportId}/download-link`, { method: "POST", body: "{}" });
-  assert(link.response.status === 200 && typeof link.body?.download_path === "string", "signed PDF link");
+  assert(link.response.status === 409 && link.body?.error === "PDF_NOT_READY", "no legacy stored PDF is issued for a new report");
   const missingToken = await request(`/api/reports/${reportId}/download`);
   assert(missingToken.response.status === 401, "PDF download without token is rejected");
-  const tamperedPath = link.body.download_path.replace("token=", "token=bad.");
-  const tampered = await request(tamperedPath);
-  assert(tampered.response.status === 401, "tampered PDF token is rejected");
-  const wrongOwnerPdf = await request(link.body.download_path, { headers: { "x-orbita-preview-user": `${userId}_other` } });
-  assert(wrongOwnerPdf.response.status === 401, "user B cannot use user A PDF token");
   await delay(1000);
-  const pdf = await request(link.body.download_path);
-  assert(pdf.response.status === 200 && pdf.response.headers.get("content-type")?.includes("application/pdf") && pdf.buffer.length > 1000, "PDF download");
-  if (process.env.E2E_PDF_OUTPUT) writeFileSync(process.env.E2E_PDF_OUTPUT, pdf.buffer);
   const telemetry = await request("/api/telemetry", { method: "POST", body: JSON.stringify({ name: "test_view", metadata: { provider: "stripe", raw_answer: 7 } }) });
   assert(telemetry.response.status === 200, "allowlisted privacy-safe telemetry");
   const rateLimitWindow = Date.now();
@@ -522,9 +503,6 @@ try {
   const disputeClosed = await signedStripeEvent({ id: `${userId}_dispute_closed_event`, type: "charge.dispute.closed", data: { object: { id: "dp_test", payment_intent: "pi_pending", metadata: { order_id: `${userId}_pending` } } } });
   assert(disputeClosed.response.status === 200 && disputeClosed.body?.status === "DISPUTE_CLOSED", "closed dispute event is recorded without silent access mutation");
 
-  runWrangler(["r2", "object", "delete", `site-creator-r2/reports/${userId}/${reportId}.pdf`, "--local", "--persist-to", stateDir, "--force"]);
-  const missingR2 = await request(link.body.download_path);
-  assert(missingR2.response.status === 404, "missing R2 PDF is reported safely");
 
   const deleteHeaders = { "x-orbita-preview-user": deleteUserId };
   const deletable = await request("/api/assessments", { method: "POST", headers: deleteHeaders, body: JSON.stringify({ test_id: "orbita30" }) });

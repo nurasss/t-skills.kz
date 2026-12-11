@@ -5,7 +5,7 @@ import { getD1 } from "@/db";
 import { errorResponse, rateLimitResponse, sameOriginOrResponse } from "@/lib/api-response";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
 import { EmailDeliveryError, sendTransactionalEmail } from "@/lib/email";
-import { hashPassword, validatePassword } from "@/lib/password";
+import { hashPasswordProof, validatePassword } from "@/lib/password";
 import { authRegisterSchema, parseJsonBody } from "@/lib/request-validation";
 import { PRIVACY_DOCUMENT_VERSION, TERMS_DOCUMENT_VERSION } from "@/lib/legal-documents";
 import { EMAIL_STRINGS, resolveEmailLocale } from "@/lib/site-strings";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (originError) return originError;
   const parsed = await parseJsonBody(request, authRegisterSchema);
   if (!parsed.ok) return parsed.response;
-  const { email, password, invite_token: inviteToken, return_to: returnTo } = parsed.data;
+  const { email, password, password_proof: passwordProof, invite_token: inviteToken, return_to: returnTo } = parsed.data;
   const destination = safeReturnTo(returnTo);
   const passwordError = validatePassword(password);
   if (passwordError) return NextResponse.json({ error: "PASSWORD_INVALID", message: passwordError }, { status: 422, headers: { "Cache-Control": "no-store" } });
@@ -44,20 +44,22 @@ export async function POST(request: Request) {
     }
 
     const userId = existing?.id ?? `usr_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`;
-    const passwordHash = await hashPassword(password);
+    // The plaintext is only checked against the length policy; the stored hash is
+    // built from the client-derived proof (see lib/password-proof.ts).
+    const passwordHash = await hashPasswordProof(passwordProof);
     const timestamp = Date.now();
     if (existing) {
       const statements = [
         database.prepare(`UPDATE users SET status = 'active', updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(timestamp, userId),
         existing.credential_user_id
-          ? database.prepare(`UPDATE auth_credentials SET password_hash = ?, password_algorithm = 'pbkdf2-sha256$v1', failed_attempts = 0, locked_until = NULL, terms_accepted_at = ?, privacy_accepted_at = ?, legal_version = ?, updated_at = ? WHERE user_id = ?`).bind(passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, userId)
-          : database.prepare(`INSERT INTO auth_credentials (user_id, password_hash, password_algorithm, email_verified_at, failed_attempts, locked_until, terms_accepted_at, privacy_accepted_at, legal_version, created_at, updated_at) VALUES (?, ?, 'pbkdf2-sha256$v1', NULL, 0, NULL, ?, ?, ?, ?, ?)`).bind(userId, passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, timestamp),
+          ? database.prepare(`UPDATE auth_credentials SET password_hash = ?, password_algorithm = 'proof-sha256$v1', failed_attempts = 0, locked_until = NULL, terms_accepted_at = ?, privacy_accepted_at = ?, legal_version = ?, updated_at = ? WHERE user_id = ?`).bind(passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, userId)
+          : database.prepare(`INSERT INTO auth_credentials (user_id, password_hash, password_algorithm, email_verified_at, failed_attempts, locked_until, terms_accepted_at, privacy_accepted_at, legal_version, created_at, updated_at) VALUES (?, ?, 'proof-sha256$v1', NULL, 0, NULL, ?, ?, ?, ?, ?)`).bind(userId, passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, timestamp),
       ];
       await database.batch(statements);
     } else {
       await database.batch([
         database.prepare(`INSERT INTO users (id, email, full_name, role, status, locale, created_at, updated_at, deleted_at) VALUES (?, ?, NULL, 'user', 'active', 'ru', ?, ?, NULL)`).bind(userId, email, timestamp, timestamp),
-        database.prepare(`INSERT INTO auth_credentials (user_id, password_hash, password_algorithm, email_verified_at, failed_attempts, locked_until, terms_accepted_at, privacy_accepted_at, legal_version, created_at, updated_at) VALUES (?, ?, 'pbkdf2-sha256$v1', NULL, 0, NULL, ?, ?, ?, ?, ?)`).bind(userId, passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, timestamp),
+        database.prepare(`INSERT INTO auth_credentials (user_id, password_hash, password_algorithm, email_verified_at, failed_attempts, locked_until, terms_accepted_at, privacy_accepted_at, legal_version, created_at, updated_at) VALUES (?, ?, 'proof-sha256$v1', NULL, 0, NULL, ?, ?, ?, ?, ?)`).bind(userId, passwordHash, timestamp, timestamp, `${TERMS_DOCUMENT_VERSION};${PRIVACY_DOCUMENT_VERSION}`, timestamp, timestamp),
       ]);
     }
 

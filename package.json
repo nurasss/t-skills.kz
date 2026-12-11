@@ -49,8 +49,6 @@
     "release:verify": "node scripts/verify-release.mjs"
   },
   "dependencies": {
-    "@expo-google-fonts/lora": "^0.4.2",
-    "@expo-google-fonts/roboto": "^0.4.3",
     "@pdf-lib/fontkit": "^1.1.1",
     "drizzle-orm": "0.45.2",
     "lucide-react": "^1.46.0",

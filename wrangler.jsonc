@@ -55,6 +55,7 @@
         "PUBLIC_SIGNUP_ENABLED": "true",
         "TEEN_BANK_ENABLED": "true",
         "APP_BASE_URL": "https://t-skills.kz",
+        "EMAIL_FROM": "T-Skills <noreply@t-skills.kz>",
         "PUBLIC_INDEXING_ENABLED": "false",
         "LEGAL_DOCUMENTS_APPROVED": "false",
         "PAYMENTS_ENABLED": "false",
@@ -67,7 +68,7 @@
         "REPORT_PROVIDER": "approved-library",
         "RETENTION_DRY_RUN": "true"
       },
-      "secrets": { "required": ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"] },
+      "secrets": { "required": ["AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"] },
       "d1_databases": [{
         "binding": "DB",
         "database_name": "orbita30-production",
