@@ -39,10 +39,10 @@
 | Файлы | Cloudflare R2 `orbita30-production` (binding `BUCKET`) |
 | DNS | полностью на Cloudflare |
 | Cron | `0 2 * * *` — retention sweep (`RETENTION_DRY_RUN=true`) |
-| Текущая версия | `22e413a4-1ef3-4ba9-9dd1-6918614391db` (2026-12-12, вход через Google в коде — выключен, миграция 0029, `b3596e5`) |
-| Точка отката | `5fbab8c7-fe26-4ddc-a5dc-f6ec56b47a18` (исправления безопасности); раньше — `e778a948`, `12860c83` |
+| Текущая версия | `2e1b3698-6b27-431d-9b66-97ae445a466a` (2026-12-12, вход через Google включён, `ba0bda9`) |
+| Точка отката | `0c3b9d93-6321-4ac2-ace8-2bcfbcfcebc1` (код `b3596e5` + секрет Google, кнопка выключена); раньше — `22e413a4`, `5fbab8c7` |
 
-Откат: `npx wrangler rollback 5fbab8c7-fe26-4ddc-a5dc-f6ec56b47a18 --config wrangler.jsonc --env production`
+Откат: `npx wrangler rollback 0c3b9d93-6321-4ac2-ace8-2bcfbcfcebc1 --config wrangler.jsonc --env production`
 
 `wrangler secret put` сам создаёт новую версию Worker — после него текущая
 версия в таблице меняется.
