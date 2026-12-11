@@ -178,6 +178,28 @@ docs/                    ADR, архитектура, деплой (частич
   (`createAuthToken`). Проверка: `npm run test:auth-local` (15 проверок).
 - `EMAIL_PROVIDER=log` — только локально: печатает письма в лог Worker.
 - HTTP → HTTPS: Worker отвечает 308 на любой `http://` не-loopback запрос.
+
+### Вход через Google (с 2026-12-12, в проде выключен)
+- OpenID Connect, code flow + PKCE + nonce + state; скоупы только
+  `openid email`. Код: `lib/google-oauth.ts` (запуск, обмен кода, проверка
+  ID-токена RS256 по JWKS, iss/aud/exp/nonce/email_verified),
+  `lib/google-account.ts` (поиск/создание пользователя),
+  `app/api/auth/google/start|callback`. Состояние потока — HttpOnly-cookie
+  `orbita_google` на 10 минут; токены Google не хранятся.
+- Таблица `auth_identities` (миграция `0029`), удаляется при удалении аккаунта.
+- Связывание: известный `sub` → этот пользователь; тот же e-mail и аккаунт
+  подтверждён → привязка (пароль не трогаем); тот же e-mail, **не
+  подтверждён** → почта подтверждается, пароль заменяется непригодным,
+  ссылки и сессии отзываются (защита от захвата); новый e-mail → аккаунт
+  только с согласием (`consent=1` с формы регистрации), иначе
+  `CONSENT_REQUIRED` → форма регистрации.
+- Аккаунт через Google без пароля; пароль можно задать через «Забыли пароль?».
+- Включение: `GOOGLE_CLIENT_ID` (var), секрет `GOOGLE_CLIENT_SECRET`
+  (пользователь сам: `wrangler secret put`), добавить его в
+  `secrets.required`, `GOOGLE_LOGIN_ENABLED=true`. Валидатор проверяет формат
+  client id и запрещает `GOOGLE_OAUTH_TEST_BASE`. Redirect URI в Google Cloud:
+  `https://t-skills.kz/api/auth/google/callback`.
+- Проверка: `npm run test:google-local` (24 проверки, поддельный Google).
 - Сброс пароля: форма спрашивает e-mail (он — соль proof); сервер сверяет его
   с владельцем токена.
 - Регистрация открыта: `PUBLIC_SIGNUP_ENABLED=true`, `REGISTRATION_MODE=hybrid`.
@@ -319,7 +341,7 @@ gh; запускать можно прямо из OneDrive-репозитори�
 - Рабочая копия — `C:\dev\t-skills-ci` (свой клон GitHub, `git clean` перед
   каждым прогоном, `npm ci` только при смене `package-lock.json`), логи —
   `C:\dev\t-skills-ci-logs\<время>-<sha>\`.
-- Шаги: install → typecheck → unit → lint → build → bcc-local → auth-local → e2e →
+- Шаги: install → typecheck → unit → lint → build → bcc-local → auth-local → google-local → e2e →
   deploy-config (последний пока не блокирует — нет юр. значений).
 - Результат пишется в GitHub как commit status `local-ci` и `local-ci/<шаг>`
   — видно в PR как проверки. Нужен `gh auth login`.

@@ -62,6 +62,7 @@
         "PAYMENTS_ENABLED": "false",
         "ENTITLEMENT_MODE": "beta-free",
         "PAYMENT_PROVIDER": "bcc",
+        "GOOGLE_LOGIN_ENABLED": "false",
         "AI_ENABLED": "false",
         "ADAPTIVE_PROVIDER": "deterministic",
         "MERCURY_MODEL": "mercury-2.5",

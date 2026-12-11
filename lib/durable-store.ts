@@ -3566,6 +3566,7 @@ export async function deleteAccount(viewer: Viewer) {
       database.prepare(`DELETE FROM rate_limits WHERE bucket_key LIKE '%:' || ?`).bind(viewer.userId),
       database.prepare(`DELETE FROM auth_sessions WHERE user_id = ?`).bind(viewer.userId),
       database.prepare(`DELETE FROM auth_tokens WHERE user_id = ?`).bind(viewer.userId),
+      database.prepare(`DELETE FROM auth_identities WHERE user_id = ?`).bind(viewer.userId),
       database.prepare(`DELETE FROM auth_invites WHERE created_by = ?`).bind(viewer.userId),
       database.prepare(`DELETE FROM auth_credentials WHERE user_id = ?`).bind(viewer.userId),
       database.prepare(`UPDATE users SET email = ?, full_name = NULL, role = 'user', status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?`).bind(`${viewer.userId}@deleted.invalid`, timestamp, timestamp, viewer.userId),

@@ -129,6 +129,17 @@ export async function verificationBoundToRequest(request: Request, verificationT
   return constantTimeTokenEqual(presented, await sha256(verificationToken));
 }
 
+/** Short-lived HttpOnly cookie (Secure outside local development, SameSite=Lax). */
+export function setFlowCookie(response: Response, name: string, value: string, maxAgeSeconds: number) {
+  response.headers.append("Set-Cookie", cookieString(name, value, maxAgeSeconds));
+  return response;
+}
+
+export function clearFlowCookie(response: Response, name: string) {
+  response.headers.append("Set-Cookie", cookieString(name, "", 0));
+  return response;
+}
+
 export function setSessionCookie(response: Response, token: string) {
   response.headers.append("Set-Cookie", cookieString(sessionCookieName(), token, sessionTtlSeconds()));
   return response;

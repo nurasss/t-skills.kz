@@ -88,6 +88,21 @@ test("deployment config rejects unsafe or incomplete environments", () => {
   rejects((env) => { env.production.r2_buckets[0].bucket_name = "orbita30-staging"; }, /DEPLOY_CONFIG_SHARED_R2/);
 });
 
+test("deployment config allows Google sign-in only with a real client id and a required secret", () => {
+  const enableGoogle = (env: Env) => {
+    env.vars.GOOGLE_LOGIN_ENABLED = "true";
+    env.vars.GOOGLE_CLIENT_ID = "123456789012-abcdefghijklmnop.apps.googleusercontent.com";
+    env.secrets.required.push("GOOGLE_CLIENT_SECRET");
+  };
+  assert.match(validateDeploymentConfig(config((env) => enableGoogle(env.production))), /DEPLOYMENT_CONFIG=PASS/);
+  const rejects = (mutate: (env: { staging: Env; production: Env }) => void, code: RegExp) =>
+    assert.throws(() => validateDeploymentConfig(config(mutate)), code);
+  rejects((env) => { enableGoogle(env.production); env.production.vars.GOOGLE_CLIENT_ID = "smoke-client"; }, /DEPLOY_CONFIG_GOOGLE_CLIENT_ID_INVALID:production/);
+  rejects((env) => { enableGoogle(env.production); env.production.secrets.required = env.production.secrets.required.filter((key) => key !== "GOOGLE_CLIENT_SECRET"); }, /DEPLOY_CONFIG_SECRET_NOT_REQUIRED:production:GOOGLE_CLIENT_SECRET/);
+  rejects((env) => { env.production.vars.GOOGLE_CLIENT_SECRET = "x"; }, /DEPLOY_CONFIG_SECRET_IN_VARS:production:GOOGLE_CLIENT_SECRET/);
+  rejects((env) => { env.production.vars.GOOGLE_OAUTH_TEST_BASE = "http://127.0.0.1:8793"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:GOOGLE_OAUTH_TEST_BASE/);
+});
+
 function enableBcc(env: Env) {
   env.vars.PAYMENTS_ENABLED = "true";
   env.vars.ENTITLEMENT_MODE = "payment";

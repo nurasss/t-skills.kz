@@ -63,6 +63,12 @@
 .auth-error, .auth-success { border-radius: 8px; font-size: .92rem; line-height: 1.45; margin: 18px 0 0; padding: 11px 13px; }
 .auth-error { background: #F7E8E4; border: 1px solid #E4B8AF; color: #8B3A2F; }
 .auth-success { background: #e6f5ed; border: 1px solid #e5e5e5; color: #555555; }
+.auth-alt { margin-top: 18px; }
+.auth-alt-sep { display: flex; align-items: center; gap: 12px; color: #767676; font-size: .84rem; margin-bottom: 14px; }
+.auth-alt-sep::before, .auth-alt-sep::after { content: ""; flex: 1; border-top: 1px solid #e5e5e5; }
+.auth-google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; box-sizing: border-box; border: 1px solid #d0d0d0; border-radius: 10px; background: #ffffff; color: #1f1f1f; font: inherit; font-weight: 500; padding: 10px 18px; text-decoration: none; }
+.auth-google:hover { background: #f6f6f6; }
+.auth-google svg { flex: none; }
 .auth-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
 .auth-links button { background: none; border: 0; color: #111111; cursor: pointer; font: inherit; font-size: .92rem; font-weight: 600; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; }
 .auth-legal { color: #767676; font-size: .84rem; line-height: 1.55; margin: 18px 4px 0; }

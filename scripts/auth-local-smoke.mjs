@@ -105,6 +105,10 @@ try {
     await delay(500);
   }
 
+  const page = await browser().call("/auth");
+  assert(page.status === 200 && !JSON.stringify(page.body ?? "").includes("google") && !(await (await fetch(`${baseUrl}/auth`)).text()).includes("/api/auth/google/start"), "without Google settings the sign-in page has no Google button");
+  assert((await fetch(`${baseUrl}/api/auth/google/start`, { redirect: "manual" })).status === 404, "Google start is 404 while Google sign-in is off");
+
   // A. Normal sign-up: the link opened in the registering browser signs in.
   {
     const email = `owner-${run}@smoke.test`;

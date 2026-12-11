@@ -35,6 +35,7 @@
     "test:e2e": "node scripts/e2e-smoke.mjs",
     "test:bcc-local": "node scripts/bcc-local-smoke.mjs",
     "test:auth-local": "node scripts/auth-local-smoke.mjs",
+    "test:google-local": "node scripts/google-local-smoke.mjs",
     "ci:verify": "npm run lint && npm run security:scan && npm run audit:check && npm run csp:check && npm run contrast:check && npm run prompts:check && npm run unused-deps && npm run dead-code && npm run bundle:check && npx tsc --noEmit && npm test && npm run test:coverage && npm run build && npm run db:check && npm run test:retention-plan && npm run test:browser && npm run package:source:check",
     "ci:deploy": "node scripts/ci/local-ci.mjs deploy",
     "ci:watch": "node scripts/ci/local-ci.mjs watch",

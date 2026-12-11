@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { isGoogleLoginEnabled } from "@/lib/google-oauth";
+
 import { AuthForm } from "./auth-form";
 
 export const metadata: Metadata = {
@@ -12,5 +14,5 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default function AuthPage() {
-  return <AuthForm />;
+  return <AuthForm googleEnabled={isGoogleLoginEnabled()} />;
 }

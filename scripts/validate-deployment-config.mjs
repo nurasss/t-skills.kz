@@ -25,7 +25,7 @@ const LEGAL_KEYS = [
 const ALWAYS_REQUIRED_SECRETS = ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"];
 
 /** Values that must never be committed as plain vars (personal data / access control). */
-const SECRET_ONLY_KEYS = ["ORBITA_ADMIN_USER_IDS", "BCC_MAC_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", ...ALWAYS_REQUIRED_SECRETS];
+const SECRET_ONLY_KEYS = ["ORBITA_ADMIN_USER_IDS", "BCC_MAC_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "GOOGLE_CLIENT_SECRET", ...ALWAYS_REQUIRED_SECRETS];
 
 /**
  * A runtime value is "provided" when it is either a non-placeholder plain var or
@@ -126,6 +126,17 @@ export function validateDeploymentConfig(config) {
     const requiredSecrets = environment.secrets?.required ?? [];
     for (const secret of ALWAYS_REQUIRED_SECRETS) {
       if (!requiredSecrets.includes(secret)) throw new Error(`DEPLOY_CONFIG_SECRET_NOT_REQUIRED:${name}:${secret}`);
+    }
+
+    // Sign in with Google: off unless a client id and the secret are configured;
+    // a fake provider endpoint never belongs in a deployed environment.
+    if ("GOOGLE_OAUTH_TEST_BASE" in vars) throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:GOOGLE_OAUTH_TEST_BASE`);
+    if (vars.GOOGLE_LOGIN_ENABLED !== undefined && vars.GOOGLE_LOGIN_ENABLED !== "true" && vars.GOOGLE_LOGIN_ENABLED !== "false") {
+      throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:GOOGLE_LOGIN_ENABLED`);
+    }
+    if (vars.GOOGLE_LOGIN_ENABLED === "true") {
+      if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(vars.GOOGLE_CLIENT_ID ?? "")) throw new Error(`DEPLOY_CONFIG_GOOGLE_CLIENT_ID_INVALID:${name}`);
+      if (!requiredSecrets.includes("GOOGLE_CLIENT_SECRET")) throw new Error(`DEPLOY_CONFIG_SECRET_NOT_REQUIRED:${name}:GOOGLE_CLIENT_SECRET`);
     }
 
     // Registration, e-mail verification and password reset all depend on a sender.

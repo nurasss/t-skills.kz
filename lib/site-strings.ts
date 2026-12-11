@@ -53,6 +53,7 @@ export const AUTH_STRINGS: Dict<{
   checkingLink: string; invalidLink: string;
   forgot: string; backToLogin: string; createAccount: string; resend: string;
   legalPre: string; legalTerms: string; legalMid: string; legalPrivacy: string; legalPost: string;
+  or: string; google: string; googleConsentFirst: string; googleErrors: Record<string, string>; googleErrorDefault: string;
 }> = {
   ru: {
     skip: "Перейти к форме",
@@ -81,6 +82,18 @@ export const AUTH_STRINGS: Dict<{
     privacyRow: "Я ознакомился(ась) с",
     privacyLink: "политикой конфиденциальности",
     verifyFail: "Не удалось подтвердить e-mail.",
+    or: "или",
+    google: "Продолжить с Google",
+    googleConsentFirst: "Чтобы создать аккаунт через Google, отметьте согласие с условиями и политикой, затем нажмите «Продолжить с Google» ещё раз.",
+    googleErrors: {
+      CONSENT_REQUIRED: "Аккаунта с этим Google-адресом ещё нет. Отметьте согласие с условиями и политикой и нажмите «Продолжить с Google» ещё раз.",
+      GOOGLE_EMAIL_UNVERIFIED: "Google не подтвердил адрес электронной почты этого аккаунта. Войдите по e-mail и паролю.",
+      GOOGLE_DENIED: "Вход через Google отменён.",
+      GOOGLE_STATE_INVALID: "Сессия входа через Google устарела. Попробуйте ещё раз.",
+      ACCOUNT_DISABLED: "Этот аккаунт отключён. Напишите в поддержку.",
+      RATE_LIMITED: "Слишком много попыток. Попробуйте через 15 минут.",
+    },
+    googleErrorDefault: "Не удалось войти через Google. Попробуйте ещё раз или войдите по e-mail.",
     verifiedSetPassword: "E-mail подтверждён. Ссылка открыта не в том браузере, где создавали аккаунт, поэтому для защиты задайте пароль заново.",
     requestFail: "Не удалось выполнить запрос.",
     sendFail: "Не удалось отправить письмо.",
@@ -130,6 +143,18 @@ export const AUTH_STRINGS: Dict<{
     privacyRow: "Таныстым:",
     privacyLink: "құпиялылық саясатымен",
     verifyFail: "Электрондық пошта расталмады.",
+    or: "немесе",
+    google: "Google арқылы жалғастыру",
+    googleConsentFirst: "Google арқылы аккаунт ашу үшін шарттар мен саясатпен келісімді белгілеп, «Google арқылы жалғастыру» батырмасын қайта басыңыз.",
+    googleErrors: {
+      CONSENT_REQUIRED: "Бұл Google-мекенжаймен аккаунт әлі жоқ. Шарттар мен саясатпен келісімді белгілеп, «Google арқылы жалғастыру» батырмасын қайта басыңыз.",
+      GOOGLE_EMAIL_UNVERIFIED: "Google бұл аккаунттың электрондық поштасын растамаған. E-mail және құпиясөз арқылы кіріңіз.",
+      GOOGLE_DENIED: "Google арқылы кіру тоқтатылды.",
+      GOOGLE_STATE_INVALID: "Google арқылы кіру сессиясы ескірді. Қайталап көріңіз.",
+      ACCOUNT_DISABLED: "Бұл аккаунт өшірілген. Қолдау қызметіне жазыңыз.",
+      RATE_LIMITED: "Әрекеттер тым көп. 15 минуттан кейін қайталаңыз.",
+    },
+    googleErrorDefault: "Google арқылы кіру мүмкін болмады. Қайталап көріңіз немесе e-mail арқылы кіріңіз.",
     verifiedSetPassword: "Электрондық пошта расталды. Сілтеме аккаунт жасалған браузерде ашылмады, сондықтан қауіпсіздік үшін құпиясөзді қайта орнатыңыз.",
     requestFail: "Сұрауды орындау мүмкін болмады.",
     sendFail: "Хатты жіберу мүмкін болмады.",

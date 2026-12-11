@@ -15,6 +15,12 @@ export type OrbitaRuntimeEnv = {
   BCC_MERCH_GMT?: string;
   /** "numeric" (default, KZT -> 398) or "alpha" (KZT): CURRENCY format for the BCC gateway. */
   BCC_CURRENCY_FORMAT?: string;
+  /** "true" shows "Sign in with Google" (needs GOOGLE_CLIENT_ID and the GOOGLE_CLIENT_SECRET secret). */
+  GOOGLE_LOGIN_ENABLED?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Local smoke tests only: base URL of a fake Google (ignored outside local development). */
+  GOOGLE_OAUTH_TEST_BASE?: string;
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
   OPENAI_BASE_URL?: string;

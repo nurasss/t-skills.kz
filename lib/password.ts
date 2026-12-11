@@ -16,6 +16,15 @@ const PROOF_HASH_ALGORITHM = "proof-sha256";
 const PROOF_HASH_VERSION = "v1";
 export const PASSWORD_ALGORITHM_LABEL = `${PROOF_HASH_ALGORITHM}$${PROOF_HASH_VERSION}`;
 
+/**
+ * Stored instead of a hash when no password may be used: an e-mail verified
+ * in another browser, or an account created through Google. It is not a
+ * valid hash format, so every password login fails until the mailbox owner
+ * sets a password through the reset flow.
+ */
+export const UNUSABLE_PASSWORD_HASH = "disabled$no-password";
+export const UNUSABLE_PASSWORD_ALGORITHM = "disabled";
+
 const LEGACY_HASH_ALGORITHM = "pbkdf2-sha256";
 const LEGACY_HASH_VERSION = "v1";
 const LEGACY_ITERATIONS_MIN = 100_000;

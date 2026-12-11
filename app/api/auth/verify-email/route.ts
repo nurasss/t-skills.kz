@@ -10,9 +10,7 @@ import {
   setSessionCookie,
   verificationBoundToRequest,
 } from "@/lib/app-auth";
-
-/** Not a valid hash format: login always fails until the password is reset. */
-const UNUSABLE_PASSWORD_HASH = "disabled$verified-in-another-browser";
+import { UNUSABLE_PASSWORD_ALGORITHM, UNUSABLE_PASSWORD_HASH } from "@/lib/password";
 import { getD1 } from "@/db";
 import { errorResponse, rateLimitResponse, sameOriginOrResponse } from "@/lib/api-response";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
@@ -79,7 +77,7 @@ export async function POST(request: Request) {
     // the password is discarded and only the mailbox owner can set a new one.
     await database
       .prepare(`UPDATE auth_credentials SET password_hash = ?, password_algorithm = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE user_id = ?`)
-      .bind(UNUSABLE_PASSWORD_HASH, "disabled", Date.now(), authToken.user_id)
+      .bind(UNUSABLE_PASSWORD_HASH, UNUSABLE_PASSWORD_ALGORITHM, Date.now(), authToken.user_id)
       .run();
     await revokeAllSessions(authToken.user_id);
     const resetToken = await createAuthToken(authToken.user_id, "password-reset", 60 * 60);

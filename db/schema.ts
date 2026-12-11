@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -99,6 +100,23 @@ export const authTokens = sqliteTable(
     consumptionNonce: text("consumption_nonce"),
   },
   (table) => [index("auth_tokens_user_type_idx").on(table.userId, table.type, table.expiresAt)],
+);
+
+/** External sign-in identities (migration 0029). */
+export const authIdentities = sqliteTable(
+  "auth_identities",
+  {
+    provider: text("provider").notNull(),
+    subject: text("subject").notNull(),
+    userId: text("user_id").notNull().references(() => users.id),
+    email: text("email"),
+    createdAt: integer("created_at", { mode: "number" }).notNull(),
+    lastLoginAt: integer("last_login_at", { mode: "number" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.subject] }),
+    index("auth_identities_user_idx").on(table.userId),
+  ],
 );
 
 export const authInvites = sqliteTable(
