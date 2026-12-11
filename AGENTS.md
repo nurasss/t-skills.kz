@@ -208,10 +208,17 @@ ID версий (`lib/assessment-engine.ts`, `lib/t-skills/versions.ts`,
   письмо не уходит).
 
 ### Оплата
-`PAYMENTS_ENABLED=false`, `ENTITLEMENT_MODE=beta-free`. Код BCC: шлюз
-`https://3dsecure.bcc.kz/webview`, `MERCH_GMT=0` (TIMESTAMP в UTC),
-`NOTIFY_URL` всегда с явным портом (`bccNotifyUrl`). Секреты `BCC_MAC_KEY`,
-`BCC_TERMINAL_ID` на проде есть.
+`PAYMENTS_ENABLED=false`, `ENTITLEMENT_MODE=beta-free`, `PAYMENT_PROVIDER=bcc`.
+Код BCC: шлюз по умолчанию `https://3dsecure.bcc.kz/webview` (переопределяется
+`BCC_GATEWAY_URL`), `MERCH_GMT=0` (TIMESTAMP в UTC), `CURRENCY` — числовой
+ISO-код (`398`; `BCC_CURRENCY_FORMAT=alpha` → `KZT`), колбэк банка
+нормализуется обратно в `KZT`. `NOTIFY_URL` всегда с явным портом
+(`bccNotifyUrl`). CSP `form-action` разрешает порты шлюзов BCC. Секреты
+`BCC_MAC_KEY`, `BCC_TERMINAL_ID` на проде есть, **`BCC_MERCHANT_ID` нет**.
+Возвраты из админки — только Stripe; по BCC возврат делается в кабинете
+банка, колбэк `TRTYPE=14` обрабатывается. Флаг `payments_enabled` в таблице
+D1 `feature_flags` (админка) перекрывает `PAYMENTS_ENABLED`.
+Локальная проверка всего потока (без банка): `npm run build && npm run test:bcc-local`.
 
 ### Безопасность
 CSP с nonce (nonce передаётся в обработчики через заголовок запроса
@@ -400,7 +407,32 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
 
 Если VPS недоступен — снимки/бэкапы у хостинг-провайдера.
 
-### 4) Известные проблемы (не блокеры)
+### 4) Включение оплаты через BCC
+Код подготовлен (валюта `398`, CSP для портов шлюза, валидатор разрешает
+`PAYMENTS_ENABLED=true` только с полным набором BCC), локальный прогон
+`npm run test:bcc-local` — 21/21. С настоящим банком **не проверялось**.
+1. От банка: `BCC_MERCHANT_ID`; боевой URL шлюза (в коде по умолчанию
+   `/webview`, тестовый скрипт ходит в `test3ds.bcc.kz:5445/cgi-bin/cgi_link`);
+   формат `CURRENCY` (`398` или `KZT`); алгоритм MAC (по умолчанию SHA-1);
+   нужны ли поля `LANG`, `CLIENT_IP`, `M_INFO`, `MK_TOKEN` (тестовый скрипт их
+   шлёт, сайт — нет); реквизиты тестового терминала.
+2. Тест на стенде банка: пользователь сам задаёт `BCC_TEST_MAC_KEY` и
+   запускает `scripts/run_bcc_test_cases.py`; пересобрать
+   `BCC_eCommerce_TestCases_T-Skills.xlsx` (старый недостоверен), отдать банку.
+3. Юр. значения (`SUPPORT_CONTACT`, `LEGAL_*`, `SECURITY_CONTACT_EMAIL`) и
+   `LEGAL_DOCUMENTS_APPROVED=true` — даёт пользователь.
+4. Production в `wrangler.jsonc`: `PAYMENTS_ENABLED=true`,
+   `ENTITLEMENT_MODE=payment`, `BCC_MERCHANT_ID`, при необходимости
+   `BCC_GATEWAY_URL`/`BCC_CURRENCY_FORMAT`; в `secrets.required` добавить
+   `BCC_MAC_KEY`, `BCC_TERMINAL_ID`. Убедиться, что на проде боевой MAC-ключ
+   (пользователь сам: `wrangler secret put BCC_MAC_KEY`).
+   `npm run deploy:config-check` должен пройти.
+5. Цена: по умолчанию 10 000 ₸ (`ASSESSMENT_PRICE_MINOR` не задан, таблица
+   `products` пустая) — подтвердить.
+6. Деплой → реальная оплата на минимальную сумму → заказ `PAID`, доступ к
+   тесту выдан → возврат в кабинете банка → заказ `REFUNDED`.
+
+### 5) Известные проблемы (не блокеры)
 - `scripts/e2e-smoke.mjs`: подростковая часть ждёт `t-skills-teen-v2`
   (83 ответа, 8 уточнений) — устарела после v5/v6; две проверки падают. Нужно
   обновить под активную версию.
@@ -409,7 +441,7 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
   `LEGAL_*`), `LEGAL_DOCUMENTS_APPROVED=false` в production, нет
   `RESEND_API_KEY` в `secrets.required`. Значения юрлица не выдумывать — их даёт
   пользователь (можно как vars или как секреты в `secrets.required`).
-- `BCC_eCommerce_TestCases_T-Skills.xlsx` (не в git) собран старой версией
+- `BCC_eCommerce_TestCases_T-Skills.xlsx` (не в git, см. §10.4) собран старой версией
   `scripts/run_bcc_test_cases.py`, которая при отсутствии ответа шлюза писала
   «успех» (`RC=00`). Перед отправкой в банк — перепроверить/пересобрать.
   Скрипт теперь берёт ключ из `BCC_TEST_MAC_KEY`, TLS проверяется по умолчанию.

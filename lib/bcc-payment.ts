@@ -16,6 +16,29 @@ export function bccMacAlgo(env: OrbitaRuntimeEnv): BccMacAlgo {
   return raw === "SHA-256" || raw === "SHA256" ? "SHA-256" : "SHA-1";
 }
 
+/** ISO 4217 numeric codes for the currencies the BCC terminal may be set up for. */
+const BCC_NUMERIC_CURRENCY: Record<string, string> = { KZT: "398", USD: "840", EUR: "978", RUB: "643" };
+const BCC_ALPHA_CURRENCY: Record<string, string> = Object.fromEntries(
+  Object.entries(BCC_NUMERIC_CURRENCY).map(([alpha, numeric]) => [numeric, alpha]),
+);
+
+/**
+ * CURRENCY value sent to the gateway. BCC's e-commerce gateway expects the
+ * ISO 4217 numeric code (KZT -> 398), as in the bank's test cases;
+ * BCC_CURRENCY_FORMAT=alpha keeps the alphabetic code if the bank says so.
+ */
+export function bccCurrencyField(env: OrbitaRuntimeEnv, currency: string): string {
+  const alpha = currency.trim().toUpperCase();
+  if ((env.BCC_CURRENCY_FORMAT ?? "numeric").trim().toLowerCase() === "alpha") return alpha;
+  return BCC_NUMERIC_CURRENCY[alpha] ?? alpha;
+}
+
+/** Maps a gateway CURRENCY value (numeric or alphabetic) to the alphabetic code orders use. */
+export function normalizeBccCurrency(value: string): string {
+  const trimmed = value.trim().toUpperCase();
+  return BCC_ALPHA_CURRENCY[trimmed] ?? trimmed;
+}
+
 export function isBccConfigured(env: OrbitaRuntimeEnv): boolean {
   const merchant = env.BCC_MERCHANT_ID?.trim() ?? "";
   const terminal = env.BCC_TERMINAL_ID?.trim() ?? "";
@@ -170,7 +193,7 @@ export async function buildBccCheckoutForm(input: {
     ).slice(0, 13)}`;
   const merchGmt = input.env.BCC_MERCH_GMT?.trim() || "0";
   const amount = (input.amountMinor / 100).toFixed(2);
-  const currency = input.currency.trim().toUpperCase();
+  const currency = bccCurrencyField(input.env, input.currency);
   const trtype = "1";
   const nonce = await deriveBccNonce(input.orderId, input.timestamp, macKey);
   const backref = `${input.baseUrl}/thank-you?order_id=${encodeURIComponent(input.orderId)}`;
@@ -353,7 +376,8 @@ export async function parseAndVerifyBccCallback(
     bccOrderNumber: orderNum,
     status,
     amountMinor,
-    currency,
+    // The MAC is checked over the raw value; orders store the alphabetic code.
+    currency: normalizeBccCurrency(currency),
     rrn: rrn || null,
     intRef: intRef || null,
     approval: approval || null,

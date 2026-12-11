@@ -81,6 +81,35 @@ test("deployment config rejects unsafe or incomplete environments", () => {
   rejects((env) => { env.production.secrets.required = env.production.secrets.required.filter((key) => key !== "RESEND_API_KEY"); }, /DEPLOY_CONFIG_SECRET_NOT_REQUIRED:production:RESEND_API_KEY/);
   rejects((env) => { env.production.secrets.required = env.production.secrets.required.filter((key) => key !== "LEGAL_REFUND_POLICY"); }, /DEPLOY_CONFIG_LEGAL_VALUE_MISSING:production:LEGAL_REFUND_POLICY/);
   rejects((env) => { env.production.vars.LEGAL_DOCUMENTS_APPROVED = "false"; }, /DEPLOY_CONFIG_LEGAL_APPROVAL_REQUIRED:production/);
-  rejects((env) => { env.production.vars.PAYMENTS_ENABLED = "true"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:PAYMENTS_ENABLED/);
+  rejects((env) => { env.production.vars.PAYMENTS_ENABLED = "yes"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:PAYMENTS_ENABLED/);
+  rejects((env) => { env.production.vars.PAYMENTS_ENABLED = "true"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:ENTITLEMENT_MODE/);
+  rejects((env) => { env.production.vars.ENTITLEMENT_MODE = "payment"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:ENTITLEMENT_MODE/);
+  rejects((env) => { env.production.vars.BCC_MAC_KEY = "00112233"; }, /DEPLOY_CONFIG_SECRET_IN_VARS:production:BCC_MAC_KEY/);
   rejects((env) => { env.production.r2_buckets[0].bucket_name = "orbita30-staging"; }, /DEPLOY_CONFIG_SHARED_R2/);
+});
+
+function enableBcc(env: Env) {
+  env.vars.PAYMENTS_ENABLED = "true";
+  env.vars.ENTITLEMENT_MODE = "payment";
+  env.vars.PAYMENT_PROVIDER = "bcc";
+  env.vars.BCC_MERCHANT_ID = "12345678";
+  env.secrets.required.push("BCC_MAC_KEY", "BCC_TERMINAL_ID");
+}
+
+test("deployment config accepts BCC payments only with a complete, secret-backed setup", () => {
+  assert.match(validateDeploymentConfig(config()), /staging_payments=OFF production_payments=OFF/);
+  assert.match(validateDeploymentConfig(config((env) => enableBcc(env.production))), /production_payments=ON:bcc/);
+  assert.match(
+    validateDeploymentConfig(config((env) => { enableBcc(env.production); env.production.vars.BCC_GATEWAY_URL = "https://3dsecure.bcc.kz:5445/cgi-bin/cgi_link"; })),
+    /production_payments=ON:bcc/,
+  );
+
+  const rejects = (mutate: (env: { staging: Env; production: Env }) => void, code: RegExp) =>
+    assert.throws(() => validateDeploymentConfig(config(mutate)), code);
+  rejects((env) => { enableBcc(env.production); delete env.production.vars.PAYMENT_PROVIDER; }, /DEPLOY_CONFIG_PAYMENT_PROVIDER_INVALID:production/);
+  rejects((env) => { enableBcc(env.production); delete env.production.vars.BCC_MERCHANT_ID; }, /DEPLOY_CONFIG_BCC_MERCHANT_MISSING:production/);
+  rejects((env) => { enableBcc(env.production); env.production.secrets.required = env.production.secrets.required.filter((key) => key !== "BCC_MAC_KEY"); }, /DEPLOY_CONFIG_SECRET_NOT_REQUIRED:production:BCC_MAC_KEY/);
+  rejects((env) => { enableBcc(env.production); env.production.vars.BCC_GATEWAY_URL = "https://evil.example.org/pay"; }, /DEPLOY_CONFIG_BCC_GATEWAY_INVALID:production/);
+  rejects((env) => { enableBcc(env.production); env.production.vars.BCC_GATEWAY_URL = "https://test3ds.bcc.kz:5445/cgi-bin/cgi_link"; }, /DEPLOY_CONFIG_BCC_TEST_GATEWAY_IN_PRODUCTION/);
+  rejects((env) => { enableBcc(env.production); env.production.vars.BCC_CURRENCY_FORMAT = "iso"; }, /DEPLOY_CONFIG_UNSAFE_FLAG:production:BCC_CURRENCY_FORMAT/);
 });

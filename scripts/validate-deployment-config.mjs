@@ -25,7 +25,7 @@ const LEGAL_KEYS = [
 const ALWAYS_REQUIRED_SECRETS = ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN"];
 
 /** Values that must never be committed as plain vars (personal data / access control). */
-const SECRET_ONLY_KEYS = ["ORBITA_ADMIN_USER_IDS", ...ALWAYS_REQUIRED_SECRETS];
+const SECRET_ONLY_KEYS = ["ORBITA_ADMIN_USER_IDS", "BCC_MAC_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", ...ALWAYS_REQUIRED_SECRETS];
 
 /**
  * A runtime value is "provided" when it is either a non-placeholder plain var or
@@ -38,12 +38,53 @@ function provided(environment, key) {
   return (environment.secrets?.required ?? []).includes(key);
 }
 
+const ALLOWED_BCC_GATEWAY_HOSTS = new Set(["3dsecure.bcc.kz", "test3ds.bcc.kz", "pay.bcc.kz"]);
+
+/**
+ * Payments stay off (beta-free) unless the environment carries a complete,
+ * secret-backed provider setup. Returns "OFF" or "ON:<provider>".
+ */
+function validatePayments(name, environment) {
+  const vars = environment.vars ?? {};
+  const requiredSecrets = environment.secrets?.required ?? [];
+  if (vars.PAYMENTS_ENABLED === "false") {
+    if (vars.ENTITLEMENT_MODE !== "beta-free") throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:ENTITLEMENT_MODE`);
+    return "OFF";
+  }
+  if (vars.PAYMENTS_ENABLED !== "true") throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:PAYMENTS_ENABLED`);
+  if (vars.ENTITLEMENT_MODE !== "payment") throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:ENTITLEMENT_MODE`);
+
+  const provider = vars.PAYMENT_PROVIDER;
+  const secretKeys = provider === "bcc" ? ["BCC_MAC_KEY", "BCC_TERMINAL_ID"] : provider === "stripe" ? ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] : null;
+  if (!secretKeys) throw new Error(`DEPLOY_CONFIG_PAYMENT_PROVIDER_INVALID:${name}`);
+  for (const key of secretKeys) {
+    if (key in vars) throw new Error(`DEPLOY_CONFIG_SECRET_IN_VARS:${name}:${key}`);
+    if (!requiredSecrets.includes(key)) throw new Error(`DEPLOY_CONFIG_SECRET_NOT_REQUIRED:${name}:${key}`);
+  }
+  if (provider === "bcc") {
+    if (!provided(environment, "BCC_MERCHANT_ID")) throw new Error(`DEPLOY_CONFIG_BCC_MERCHANT_MISSING:${name}`);
+    const gateway = vars.BCC_GATEWAY_URL;
+    if (gateway !== undefined) {
+      let url;
+      try { url = new URL(gateway); } catch { url = null; }
+      if (!url || url.protocol !== "https:" || !ALLOWED_BCC_GATEWAY_HOSTS.has(url.hostname)) throw new Error(`DEPLOY_CONFIG_BCC_GATEWAY_INVALID:${name}`);
+      // Live money must not go to the bank's test stand and vice versa.
+      if (name === "production" && url.hostname === "test3ds.bcc.kz") throw new Error("DEPLOY_CONFIG_BCC_TEST_GATEWAY_IN_PRODUCTION");
+    }
+    if (vars.BCC_CURRENCY_FORMAT !== undefined && !["numeric", "alpha"].includes(vars.BCC_CURRENCY_FORMAT)) {
+      throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:BCC_CURRENCY_FORMAT`);
+    }
+  }
+  return `ON:${provider}`;
+}
+
 export function validateDeploymentConfig(config) {
   const staging = config.env?.staging;
   const production = config.env?.production;
   if (!staging || !production) throw new Error("DEPLOY_CONFIG_MISSING_ENVIRONMENTS");
 
   const signup = {};
+  const payments = {};
   for (const [name, environment] of [["staging", staging], ["production", production]]) {
     const database = environment.d1_databases?.find((item) => item.binding === "DB");
     const bucket = environment.r2_buckets?.find((item) => item.binding === "BUCKET");
@@ -56,8 +97,6 @@ export function validateDeploymentConfig(config) {
       AUTH_PROVIDER: "app-password",
       REGISTRATION_MODE: "hybrid",
       PUBLIC_INDEXING_ENABLED: "false",
-      PAYMENTS_ENABLED: "false",
-      ENTITLEMENT_MODE: "beta-free",
       REPORT_PROVIDER: "approved-library",
       MERCURY_MODEL: "mercury-2.5",
       MERCURY_TIMEOUT_MS: "12000",
@@ -66,6 +105,7 @@ export function validateDeploymentConfig(config) {
     for (const [key, value] of Object.entries(required)) {
       if (vars[key] !== value) throw new Error(`DEPLOY_CONFIG_UNSAFE_FLAG:${name}:${key}`);
     }
+    payments[name] = validatePayments(name, environment);
 
     // Open self-registration is allowed, but must be an explicit boolean.
     if (vars.PUBLIC_SIGNUP_ENABLED !== "true" && vars.PUBLIC_SIGNUP_ENABLED !== "false") {
@@ -107,7 +147,7 @@ export function validateDeploymentConfig(config) {
   if (staging.name === production.name) throw new Error("DEPLOY_CONFIG_SHARED_WORKER");
   if (staging.d1_databases[0].database_id === production.d1_databases[0].database_id) throw new Error("DEPLOY_CONFIG_SHARED_D1");
   if (staging.r2_buckets[0].bucket_name === production.r2_buckets[0].bucket_name) throw new Error("DEPLOY_CONFIG_SHARED_R2");
-  return `DEPLOYMENT_CONFIG=PASS isolated_workers=YES isolated_d1=YES isolated_r2=YES payments=OFF staging_mercury=ON production_mercury=OFF staging_signup=${signup.staging} production_signup=${signup.production}`;
+  return `DEPLOYMENT_CONFIG=PASS isolated_workers=YES isolated_d1=YES isolated_r2=YES staging_payments=${payments.staging} production_payments=${payments.production} staging_mercury=ON production_mercury=OFF staging_signup=${signup.staging} production_signup=${signup.production}`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

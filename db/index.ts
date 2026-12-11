@@ -13,6 +13,8 @@ export type OrbitaRuntimeEnv = {
   BCC_MAC_ALGO?: string;
   BCC_GATEWAY_URL?: string;
   BCC_MERCH_GMT?: string;
+  /** "numeric" (default, KZT -> 398) or "alpha" (KZT): CURRENCY format for the BCC gateway. */
+  BCC_CURRENCY_FORMAT?: string;
   OPENAI_API_KEY?: string;
   OPENAI_MODEL?: string;
   OPENAI_BASE_URL?: string;

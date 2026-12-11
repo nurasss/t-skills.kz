@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  bccCurrencyField,
+  normalizeBccCurrency,
   bccOrderNumberFromId,
   buildBccCheckoutForm,
   buildBccMacSource,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/bcc-payment";
 import { validatePaymentSnapshot } from "@/lib/payment-integrity";
 import { isAllowedBccGatewayUrl } from "@/lib/payment-url";
+import { contentSecurityPolicy } from "@/lib/security-headers";
 
 const TEST_MAC_KEY = "00112233445566778899aabbccddeeff00112233";
 
@@ -93,7 +96,8 @@ test("buildBccCheckoutForm produces signed MPI form fields and parseAndVerifyBcc
 
   assert.equal(form.actionUrl, "https://3dsecure.bcc.kz/webview");
   assert.equal(form.fields.AMOUNT, "5000.00");
-  assert.equal(form.fields.CURRENCY, "KZT");
+  // BCC expects the ISO 4217 numeric code (KZT -> 398).
+  assert.equal(form.fields.CURRENCY, "398");
   assert.equal(form.fields.ORDER, bccOrderNumber);
   assert.equal(form.fields.TRTYPE, "1");
   assert.match(form.fields.P_SIGN, /^[0-9A-F]{40}$/);
@@ -106,7 +110,7 @@ test("buildBccCheckoutForm produces signed MPI form fields and parseAndVerifyBcc
     RC: "00",
     APPROVAL: "123456",
     AMOUNT: "5000.00",
-    CURRENCY: "KZT",
+    CURRENCY: "398",
     ORDER: bccOrderNumber,
     RRN: "629312345678",
     INT_REF: "ABCDEF123456",
@@ -166,4 +170,20 @@ test("buildBccCheckoutForm produces signed MPI form fields and parseAndVerifyBcc
   // Tampered amount must fail P_SIGN verification
   const tamperedBody = new URLSearchParams({ ...callbackFields, AMOUNT: "100.00", P_SIGN: callbackPSign }).toString();
   await assert.rejects(() => parseAndVerifyBccCallback(tamperedBody, env), /BCC_SIGNATURE_INVALID/);
+});
+
+test("BCC currency code: numeric by default, alphabetic on request, callbacks normalised to the order currency", () => {
+  assert.equal(bccCurrencyField({}, "KZT"), "398");
+  assert.equal(bccCurrencyField({}, "kzt "), "398");
+  assert.equal(bccCurrencyField({ BCC_CURRENCY_FORMAT: "alpha" }, "KZT"), "KZT");
+  assert.equal(bccCurrencyField({}, "XYZ"), "XYZ");
+  assert.equal(normalizeBccCurrency("398"), "KZT");
+  assert.equal(normalizeBccCurrency("kzt"), "KZT");
+  assert.equal(normalizeBccCurrency("840"), "USD");
+});
+
+test("CSP form-action lets the redirect page post to BCC gateways on non-default ports", () => {
+  const formAction = contentSecurityPolicy().split(";").map((d) => d.trim()).find((d) => d.startsWith("form-action ")) ?? "";
+  assert.match(formAction, /https:\/\/test3ds\.bcc\.kz:\*/);
+  assert.match(formAction, /https:\/\/3dsecure\.bcc\.kz:\*/);
 });

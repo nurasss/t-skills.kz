@@ -60,6 +60,7 @@
         "LEGAL_DOCUMENTS_APPROVED": "false",
         "PAYMENTS_ENABLED": "false",
         "ENTITLEMENT_MODE": "beta-free",
+        "PAYMENT_PROVIDER": "bcc",
         "AI_ENABLED": "false",
         "ADAPTIVE_PROVIDER": "deterministic",
         "MERCURY_MODEL": "mercury-2.5",
