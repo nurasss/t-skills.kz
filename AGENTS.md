@@ -39,10 +39,10 @@
 | Файлы | Cloudflare R2 `orbita30-production` (binding `BUCKET`) |
 | DNS | полностью на Cloudflare |
 | Cron | `0 2 * * *` — retention sweep (`RETENTION_DRY_RUN=true`) |
-| Текущая версия | `5fbab8c7-fe26-4ddc-a5dc-f6ec56b47a18` (2026-12-12, исправления безопасности, `9d51611`) |
-| Точка отката | `e778a948-51d7-44d5-aeea-729d94384a93` (2026-12-11, с `EMAIL_FROM`); раньше — `12860c83`, `0864be0b` |
+| Текущая версия | `22e413a4-1ef3-4ba9-9dd1-6918614391db` (2026-12-12, вход через Google в коде — выключен, миграция 0029, `b3596e5`) |
+| Точка отката | `5fbab8c7-fe26-4ddc-a5dc-f6ec56b47a18` (исправления безопасности); раньше — `e778a948`, `12860c83` |
 
-Откат: `npx wrangler rollback e778a948-51d7-44d5-aeea-729d94384a93 --config wrangler.jsonc --env production`
+Откат: `npx wrangler rollback 5fbab8c7-fe26-4ddc-a5dc-f6ec56b47a18 --config wrangler.jsonc --env production`
 
 `wrangler secret put` сам создаёт новую версию Worker — после него текущая
 версия в таблице меняется.
@@ -179,7 +179,7 @@ docs/                    ADR, архитектура, деплой (частич
 - `EMAIL_PROVIDER=log` — только локально: печатает письма в лог Worker.
 - HTTP → HTTPS: Worker отвечает 308 на любой `http://` не-loopback запрос.
 
-### Вход через Google (с 2026-12-12, в проде выключен)
+### Вход через Google (с 2026-12-12, в проде включён; OAuth-приложение в режиме Testing)
 - OpenID Connect, code flow + PKCE + nonce + state; скоупы только
   `openid email`. Код: `lib/google-oauth.ts` (запуск, обмен кода, проверка
   ID-токена RS256 по JWKS, iss/aud/exp/nonce/email_verified),
