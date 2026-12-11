@@ -1,0 +1,12 @@
+FROM node:22-slim
+ENV NODE_ENV=production
+WORKDIR /app
+RUN useradd --create-home --uid 10001 app
+COPY .output ./.output
+COPY drizzle ./drizzle
+COPY scripts/migrate-sqlite.mjs ./scripts/migrate-sqlite.mjs
+COPY package.json ./package.json
+RUN mkdir -p /data && chown app:app /data /app
+USER app
+EXPOSE 3000
+CMD ["sh", "-c", "node scripts/migrate-sqlite.mjs && exec node .output/server/index.mjs"]

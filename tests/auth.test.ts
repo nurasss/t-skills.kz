@@ -3,19 +3,34 @@ import { test } from "node:test";
 
 import { constantTimeTokenEqual, isLocalAuthEnvironment, safeReturnTo, shouldUseSecureSessionCookie } from "@/lib/auth-utils";
 import { buildAuthActionUrl } from "@/lib/auth-links";
-import { hashPassword, passwordHashPolicy, validatePassword, verifyPassword } from "@/lib/password";
+import { hashPassword, passwordHashPolicy, passwordNeedsRehash, validatePassword, verifyPassword } from "@/lib/password";
 
 test("password policy hashes with a salted server-side KDF and rejects malformed credentials", async () => {
   const password = "correct horse battery staple";
   const encoded = await hashPassword(password);
   assert.equal(passwordHashPolicy.algorithm, "pbkdf2-sha256");
+  // Node runtime (VPS/tests) keeps the OWASP work factor; Workers is capped at 100k.
   assert.equal(passwordHashPolicy.iterations, 600_000);
   assert.match(encoded, /^pbkdf2-sha256\$v1\$600000\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
+  assert.equal(passwordNeedsRehash(encoded), false);
   assert.equal(await verifyPassword(password, encoded), true);
   assert.equal(await verifyPassword("wrong password", encoded), false);
   assert.equal(await verifyPassword(password, "not-a-password-hash"), false);
   assert.equal(validatePassword("short"), "Пароль должен содержать минимум 12 символов.");
   assert.equal(validatePassword(password), null);
+});
+
+test("Workers-strength (100k) hashes still verify on Node and are flagged for rehash", async () => {
+  const password = "correct horse battery staple";
+  const salt = new Uint8Array(16).fill(7);
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), { name: "PBKDF2" }, false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100_000, hash: "SHA-256" }, material, 256));
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+  const legacy = `pbkdf2-sha256$v1$100000$${b64(salt)}$${b64(bits)}`;
+  assert.equal(await verifyPassword(password, legacy), true);
+  assert.equal(passwordNeedsRehash(legacy), true);
+  assert.equal(passwordNeedsRehash("not-a-password-hash"), false);
+  assert.equal(await verifyPassword(password, legacy.replace("$100000$", "$50000$")), false);
 });
 
 test("redirect targets remain same-origin and token comparisons are length-safe", () => {

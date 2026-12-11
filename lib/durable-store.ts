@@ -3051,6 +3051,8 @@ export async function generateReportForUser(reportId: string, viewer: Viewer) {
       },
       customMetadata: { reportId, userId: viewer.userId, scoreVersion: score.versions.scoring },
     });
+    const kkPdfKey = pdfKey.endsWith(".pdf") ? pdfKey.replace(/\.pdf$/i, ".kk.pdf") : `${pdfKey}.kk.pdf`;
+    await bucket.delete(kkPdfKey).catch(() => {});
     const timestamp = now();
     const purgeAfter = purgeAfterFrom(timestamp, retentionDaysFrom(getRuntimeEnv().RETENTION_DAYS));
     await database
@@ -3149,21 +3151,46 @@ export async function regenerateReportForUser(reportId: string, viewer: Viewer) 
   });
 }
 
-export async function getReportPdfForUser(reportId: string, viewer: Viewer) {
+export async function getReportPdfForUser(reportId: string, viewer: Viewer, locale: "ru" | "kk" = "ru") {
   await ensureUser(viewer);
   const database = ensureDatabase();
   const row = await database
-    .prepare(`SELECT pdf_key FROM reports WHERE id = ? AND user_id = ? LIMIT 1`)
+    .prepare(`SELECT pdf_key, score_json, report_json FROM reports WHERE id = ? AND user_id = ? LIMIT 1`)
     .bind(reportId, viewer.userId)
-    .first<{ pdf_key: string | null }>();
+    .first<{ pdf_key: string | null; score_json: string | null; report_json: string | null }>();
   if (!row) throw new StoreError("REPORT_NOT_FOUND", 404);
   if (!row.pdf_key) throw new StoreError("PDF_NOT_READY", 409);
+  const targetKey = locale === "kk"
+    ? (row.pdf_key.endsWith(".pdf") ? row.pdf_key.replace(/\.pdf$/i, ".kk.pdf") : `${row.pdf_key}.kk.pdf`)
+    : row.pdf_key;
   let object;
   try {
-    object = await getR2().get(row.pdf_key);
+    object = await getR2().get(targetKey);
   } catch {
     console.error("pdf_storage_read_failed", { error_code: "PDF_STORAGE_READ_FAILED" });
     throw new StoreError("PDF_STORAGE_UNAVAILABLE", 503);
+  }
+  if (!object && locale === "kk" && row.score_json && row.report_json) {
+    const score = normalizeScoreProfile(parseJson<ScoreProfile | null>(row.score_json, null));
+    const report = parseJson<ReportJSON | null>(row.report_json, null);
+    if (score && report) {
+      try {
+        const pdfBytes = await buildReportPdf(score, report, "kk");
+        const bucket = getR2();
+        await bucket.put(targetKey, pdfBytes, {
+          httpMetadata: {
+            contentType: "application/pdf",
+            contentDisposition: `attachment; filename="t-skills-${reportId}-kk.pdf"`,
+            cacheControl: "private, max-age=300",
+          },
+          customMetadata: { reportId, userId: viewer.userId, scoreVersion: score.versions.scoring, locale: "kk" },
+        });
+        object = await bucket.get(targetKey);
+      } catch {
+        console.error("pdf_kk_generation_failed", { error_code: "PDF_KK_GENERATION_FAILED" });
+        throw new StoreError("PDF_STORAGE_UNAVAILABLE", 503);
+      }
+    }
   }
   if (!object) throw new StoreError("PDF_NOT_FOUND", 404);
   return object;

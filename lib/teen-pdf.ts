@@ -190,7 +190,7 @@ export async function renderTeenPdf(report: TeenReport, fontData: TeenPdfFontDat
     const { page, width, height } = newPage(pdf, fonts);
     page.drawText("T-SKILLS · TEEN", { x: 46, y: height - 50, size: 10, font: fonts.sansBold, color: ink });
     let cursor = drawWrapped(page, t.coverTitle, fonts.serif, 46, height - 140, width - 92, 30, ink, 37) - 10;
-    const date = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+    const date = new Date().toLocaleDateString(locale === "kk" ? "kk-KZ" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
     cursor = drawWrapped(page, t.coverLead(date), fonts.sans, 46, cursor, width - 92, 12.5, muted, 19) - 16;
     if (report.topValues.length > 0) {
       cursor = drawWrapped(page, `${t.important}: ${report.topValues.map((value) => value.name).join(" · ")}`, fonts.sansBold, 46, cursor, width - 92, 12, accent, 18) - 16;

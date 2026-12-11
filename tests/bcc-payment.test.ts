@@ -5,6 +5,7 @@ import {
   bccOrderNumberFromId,
   buildBccCheckoutForm,
   buildBccMacSource,
+  bccNotifyUrl,
   computeBccPSign,
   formatBccMacField,
   isBccConfigured,
@@ -44,6 +45,16 @@ test("BCC order number derivation and redirect token signing are deterministic",
   assert.equal(await verifyBccRedirectToken("ord_123", ts, "00".repeat(32), secret), false);
 });
 
+test("BCC NOTIFY_URL always carries an explicit port and keeps the base path", () => {
+  assert.equal(bccNotifyUrl("https://t-skills.kz"), "https://t-skills.kz:443/api/payments/webhook");
+  assert.equal(bccNotifyUrl("https://t-skills.kz/"), "https://t-skills.kz:443/api/payments/webhook");
+  assert.equal(bccNotifyUrl("https://t-skills.kz:443"), "https://t-skills.kz:443/api/payments/webhook");
+  assert.equal(bccNotifyUrl("https://staging.t-skills.kz:8443"), "https://staging.t-skills.kz:8443/api/payments/webhook");
+  assert.equal(bccNotifyUrl("https://example.kz/app/"), "https://example.kz:443/app/api/payments/webhook");
+  assert.equal(bccNotifyUrl("http://127.0.0.1:3000"), "http://127.0.0.1:3000/api/payments/webhook");
+  assert.equal(bccNotifyUrl("http://localhost"), "http://localhost/api/payments/webhook");
+});
+
 test("BCC gateway URL whitelist and configuration check", () => {
   assert.equal(isAllowedBccGatewayUrl("https://3dsecure.bcc.kz:5443/cgi-bin/cgi_link"), true);
   assert.equal(isAllowedBccGatewayUrl("https://test3ds.bcc.kz:5443/cgi-bin/cgi_link"), true);
@@ -80,12 +91,14 @@ test("buildBccCheckoutForm produces signed MPI form fields and parseAndVerifyBcc
     timestamp: "20261020123000",
   });
 
-  assert.equal(form.actionUrl, "https://3dsecure.bcc.kz:5443/cgi-bin/cgi_link");
+  assert.equal(form.actionUrl, "https://3dsecure.bcc.kz/webview");
   assert.equal(form.fields.AMOUNT, "5000.00");
   assert.equal(form.fields.CURRENCY, "KZT");
   assert.equal(form.fields.ORDER, bccOrderNumber);
   assert.equal(form.fields.TRTYPE, "1");
   assert.match(form.fields.P_SIGN, /^[0-9A-F]{40}$/);
+  assert.equal(form.fields.NOTIFY_URL, "https://t-skills.kz:443/api/payments/webhook");
+  assert.equal(form.fields.MERCH_GMT, "0");
 
   // Simulate BCC callback for successful payment (ACTION=0, RC=00, TRTYPE=1)
   const callbackFields = {

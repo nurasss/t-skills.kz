@@ -15,6 +15,18 @@ services:
       PORT: "3000"
     volumes:
       - tskills-data:/data
+    depends_on:
+      - mail
+    networks:
+      - tskills
+
+  mail:
+    image: t-skills-mail:vps
+    container_name: tskills-mail
+    hostname: server.t-skills.kz
+    restart: unless-stopped
+    volumes:
+      - ./mail/dkim:/dkim:ro
     networks:
       - tskills
 

@@ -4,7 +4,7 @@ import { createSession, safeReturnTo, setSessionCookie } from "@/lib/app-auth";
 import { getD1 } from "@/db";
 import { errorResponse, rateLimitResponse, sameOriginOrResponse } from "@/lib/api-response";
 import { checkAuthRateLimit } from "@/lib/auth-rate-limit";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, passwordNeedsRehash, verifyPassword } from "@/lib/password";
 import { authLoginSchema, parseJsonBody } from "@/lib/request-validation";
 
 const GENERIC_LOGIN_ERROR = "Неверный e-mail или пароль.";
@@ -43,7 +43,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "AUTH_INVALID", message: GENERIC_LOGIN_ERROR }, { status: 401, headers: { "Cache-Control": "no-store" } });
     }
     if (!row.email_verified_at) return NextResponse.json({ error: "EMAIL_NOT_VERIFIED", message: "Сначала подтвердите e-mail по ссылке из письма." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    await getD1().prepare(`UPDATE auth_credentials SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE user_id = ?`).bind(Date.now(), row.id).run();
+    if (passwordNeedsRehash(row.password_hash)) {
+      // Transparently upgrade hashes created with a weaker work factor (e.g. on Workers).
+      const upgradedHash = await hashPassword(password);
+      await getD1()
+        .prepare(`UPDATE auth_credentials SET password_hash = ?, failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE user_id = ? AND password_hash = ?`)
+        .bind(upgradedHash, Date.now(), row.id, row.password_hash)
+        .run();
+    } else {
+      await getD1().prepare(`UPDATE auth_credentials SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE user_id = ?`).bind(Date.now(), row.id).run();
+    }
     const token = await createSession(row.id);
     const response = NextResponse.json({ ok: true, redirect_to: destination }, { headers: { "Cache-Control": "no-store" } });
     setSessionCookie(response, token);

@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
-    const object = await getReportPdfForUser(id, viewer);
+    const object = await getReportPdfForUser(id, viewer, grant.locale ?? "ru");
     await recordTelemetry({ viewer, name: "pdf_downloaded" });
     return new Response(object.body, {
       status: 200,

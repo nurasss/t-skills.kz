@@ -23,7 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (originError) return originError;
   const { id } = await params;
   try {
-    const rate = await consumeRateLimit({ userId: viewer.userId, scope: "responses", limit: 400, windowMs: 10 * 60 * 1000 });
+    const rate = await consumeRateLimit({ userId: viewer.userId, scope: "responses", limit: 1200, windowMs: 10 * 60 * 1000 });
     if (!rate.allowed) return rateLimitResponse(rate.retryAfterSeconds);
     const idempotencyKey = request.headers.get("Idempotency-Key")?.trim();
     if (!idempotencyKey) return NextResponse.json({ error: "IDEMPOTENCY_KEY_REQUIRED" }, { status: 422, headers: { "Cache-Control": "no-store" } });

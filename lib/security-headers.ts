@@ -19,13 +19,13 @@ export function contentSecurityPolicy(nonce?: string) {
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    "form-action 'self' https://checkout.stripe.com",
+    "form-action 'self' https://checkout.stripe.com https://3dsecure.bcc.kz https://test3ds.bcc.kz",
     `script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    "connect-src 'self' https://api.stripe.com",
-    "frame-src 'self' https://checkout.stripe.com",
+    "connect-src 'self' https://api.stripe.com https://3dsecure.bcc.kz https://test3ds.bcc.kz",
+    "frame-src 'self' https://checkout.stripe.com https://3dsecure.bcc.kz https://test3ds.bcc.kz",
     "worker-src 'self' blob:",
   ].join("; ");
 }

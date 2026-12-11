@@ -2,7 +2,7 @@ import type { OrbitaRuntimeEnv } from "@/db";
 import type { PaymentEventStatus } from "@/lib/payment-event-policy";
 import { isAllowedBccGatewayUrl } from "@/lib/payment-url";
 
-export const DEFAULT_BCC_GATEWAY_URL = "https://3dsecure.bcc.kz:5443/cgi-bin/cgi_link";
+export const DEFAULT_BCC_GATEWAY_URL = "https://3dsecure.bcc.kz/webview";
 
 export type BccMacAlgo = "SHA-1" | "SHA-256";
 
@@ -133,6 +133,19 @@ export type BccCheckoutFormSpec = {
   fields: Record<string, string>;
 };
 
+/**
+ * Builds the server-to-server NOTIFY_URL for BCC. The gateway expects the port
+ * to be explicit, so default HTTPS URLs get `:443`; an explicitly configured
+ * port is kept as-is and plain HTTP (local testing) is left untouched.
+ */
+export function bccNotifyUrl(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  // WHATWG URL drops default ports (":443" for https), so restore it explicitly.
+  const port = url.port ? `:${url.port}` : url.protocol === "https:" ? ":443" : "";
+  const basePath = url.pathname.replace(/\/+$/, "");
+  return `${url.protocol}//${url.hostname}${port}${basePath}/api/payments/webhook`;
+}
+
 export async function buildBccCheckoutForm(input: {
   env: OrbitaRuntimeEnv;
   orderId: string;
@@ -147,14 +160,21 @@ export async function buildBccCheckoutForm(input: {
   const terminal = input.env.BCC_TERMINAL_ID?.trim() ?? "";
   const macKey = input.env.BCC_MAC_KEY?.trim() ?? "";
   const merchName = input.env.BCC_MERCH_NAME?.trim() || "T-SKILLS.KZ";
-  const merchRnId = input.env.BCC_MERCH_RN_ID?.trim() ?? "";
-  const merchGmt = input.env.BCC_MERCH_GMT?.trim() || "5";
+  const merchRnId =
+    input.env.BCC_MERCH_RN_ID?.trim() ||
+    `TSK${bytesToUpperHex(
+      (await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(`rn:${input.orderId}:${input.timestamp}`),
+      )) as ArrayBuffer,
+    ).slice(0, 13)}`;
+  const merchGmt = input.env.BCC_MERCH_GMT?.trim() || "0";
   const amount = (input.amountMinor / 100).toFixed(2);
   const currency = input.currency.trim().toUpperCase();
   const trtype = "1";
   const nonce = await deriveBccNonce(input.orderId, input.timestamp, macKey);
   const backref = `${input.baseUrl}/thank-you?order_id=${encodeURIComponent(input.orderId)}`;
-  const notifyUrl = `${input.baseUrl}/api/payments/webhook`;
+  const notifyUrl = bccNotifyUrl(input.baseUrl);
 
   // Standard BCC MPI TRTYPE=1 MAC field order:
   // AMOUNT, CURRENCY, ORDER, MERCHANT, TERMINAL, MERCH_GMT, TIMESTAMP, TRTYPE, NONCE

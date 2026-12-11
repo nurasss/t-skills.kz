@@ -48,8 +48,8 @@ export async function POST(request: Request) {
     if (!("report" in body) || (body.locale !== undefined && body.locale !== "ru" && body.locale !== "kk")) {
       return NextResponse.json({ error: "INVALID_BODY" }, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
-    validateTeenReportPayload(body.report);
     const locale = body.locale ?? "ru";
+    validateTeenReportPayload(body.report, locale);
     const bytes = await renderTeenPdf(body.report, teenPdfFonts(), locale);
     // Buffer.from копирует — ок для ~100KB.
     return new NextResponse(Buffer.from(bytes), {

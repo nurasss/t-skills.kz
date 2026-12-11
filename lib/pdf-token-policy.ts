@@ -2,6 +2,7 @@ export type PdfGrantClaims = {
   reportId: string;
   userId: string;
   expiresAt: number;
+  locale?: "ru" | "kk";
 };
 
 /** Pure claim validation kept separate so expiry/ownership boundary tests do
@@ -16,7 +17,13 @@ export function validatePdfGrantClaims(value: unknown, nowSeconds = Math.floor(D
     parsed.userId.length === 0 ||
     typeof parsed.expiresAt !== "number" ||
     !Number.isInteger(parsed.expiresAt) ||
-    parsed.expiresAt <= nowSeconds
+    parsed.expiresAt <= nowSeconds ||
+    (parsed.locale !== undefined && parsed.locale !== "ru" && parsed.locale !== "kk")
   ) return null;
-  return { reportId: parsed.reportId, userId: parsed.userId, expiresAt: parsed.expiresAt };
+  return {
+    reportId: parsed.reportId,
+    userId: parsed.userId,
+    expiresAt: parsed.expiresAt,
+    ...(parsed.locale ? { locale: parsed.locale } : {}),
+  };
 }
