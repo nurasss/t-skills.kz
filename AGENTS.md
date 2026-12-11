@@ -361,7 +361,9 @@ npx wrangler deployments status --config wrangler.jsonc --env production
 ### Сделано 2026-12-11
 - Коммиты `0c73343` (kk-PDF, письма, BCC, безопасность) и `ee1c6e9`
   (PDF и пароли в браузере, импорт с VPS) на ветке
-  `feature/orbita-v2-core60-mercury`. Не запушено.
+  `feature/orbita-v2-core60-mercury`; вместе с почтой, подготовкой BCC и
+  локальным CI слиты в `main` через PR nurasss/t-skills.kz#1 (merge-коммит
+  `e9d6247`, local-ci зелёный). Дальше работать от `main`.
 - Задеплоено в прод: версия `0864be0b`. Проверено на t-skills.kz: страницы 200,
   подростковый тест проходится, PDF скачивается, вход по новому протоколу работает.
 - Права админа: секрет `ORBITA_ADMIN_USER_IDS` с двумя e-mail (владелец
