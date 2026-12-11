@@ -35,6 +35,10 @@
   безопасности — для правок файлов надёжнее инструменты Edit/Write.
 - Длинные команды (`npm ci`, `npm run build`, `npm run test:e2e` — по 3–8 мин)
   запускать в фоне.
+- GitHub Actions не работает — проверка PR: `npm run ci:verify -- --ref pr:<N>`
+  (локальный CI, `AGENTS.md` §9; ставит статусы в PR). `gh` установлен в
+  `C:\Program Files\GitHub CLI\gh.exe`; в Git Bash может не быть в PATH —
+  тогда `GH_PATH="C:/Program Files/GitHub CLI/gh.exe"`.
 
 ## Cloudflare / wrangler
 

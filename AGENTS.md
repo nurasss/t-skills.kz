@@ -296,9 +296,37 @@ npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-
 
 ## 9. Деплой в прод (вручную)
 
-GitHub Actions (`deploy-production.yml`) требует ветку `main`, зелёный CI и
-Cloudflare Access-токены — **сейчас не используется**. Деплой ручной, из клона
-вне OneDrive, только с явного согласия пользователя:
+**GitHub Actions не работает** (на 2026-12-11 задачи не стартуют: «account is
+locked due to a billing issue»; на `main` — `startup_failure` с октября).
+Вместо него — **локальный CI/CD** `scripts/ci/local-ci.mjs` (только node, git,
+gh; запускать можно прямо из OneDrive-репозитория):
+
+| Что | Команда |
+|---|---|
+| Проверить ветку/PR | `npm run ci:verify -- --ref pr:1` (или `--ref main`, `--ref <sha>`) |
+| Следить за PR и main | `npm run ci:watch` (в отдельной вкладке терминала) |
+| Деплой в прод | `npm run ci:deploy` (из `main`; ветку — с `--allow-branch`) |
+
+- Рабочая копия — `C:\dev\t-skills-ci` (свой клон GitHub, `git clean` перед
+  каждым прогоном, `npm ci` только при смене `package-lock.json`), логи —
+  `C:\dev\t-skills-ci-logs\<время>-<sha>\`.
+- Шаги: install → typecheck → unit → lint → build → bcc-local →
+  deploy-config (последний пока не блокирует — нет юр. значений).
+- Результат пишется в GitHub как commit status `local-ci` и `local-ci/<шаг>`
+  — видно в PR как проверки. Нужен `gh auth login`.
+- `watch` берёт только PR из этого репозитория, **не из форков** (код PR
+  исполняется на этой машине с доступом к wrangler).
+- `deploy`: verify → `wrangler whoami` → ожидающие миграции D1 (показывает,
+  печатает time-travel точку) → подтверждение вводом `deploy <sha>` →
+  `wrangler deploy --message "local-cd <sha>"` → smoke прода → при провале
+  smoke — **автоматический `wrangler rollback`** на прежнюю версию (миграции
+  не откатываются). Статус `local-cd/production`. Флаг `--yes` пропускает
+  подтверждение — агенту использовать только с явного согласия пользователя.
+- Не автоматизировано: прохождение `/teen` и скачивание PDF в браузере.
+
+`deploy-production.yml` требует ветку `main`, зелёный CI и Cloudflare
+Access-токены — не используется. Ручной деплой (то же, что делает `ci:deploy`),
+из клона вне OneDrive, только с явного согласия пользователя:
 
 ```bash
 npx wrangler whoami                       # нужен вход в аккаунт сайта; иначе `npx wrangler login`
