@@ -41,6 +41,21 @@ const authHeaders = {
 const teenCoreItemIds = JSON.parse(readFileSync("lib/t-skills/teen/content.v1.json", "utf8")).items75
   .map((item) => `t75-${item.n}`);
 
+// The active teen version is whatever the newest migration publishes for
+// product t-skills; its metadata carries the expected catalog size, so a new
+// teen version does not require editing this smoke test.
+const activeTeen = (() => {
+  const pattern = /\('assessment_tskills_teen_[^']+', 't-skills', '(t-skills-teen-v\d+)', 'PUBLISHED'.*?'(\{[^']*\})'/s;
+  const migrations = readdirSync("drizzle").filter((entry) => /^\d+_.*\.sql$/.test(entry)).sort().reverse();
+  for (const entry of migrations) {
+    const match = pattern.exec(readFileSync(`drizzle/${entry}`, "utf8"));
+    if (!match) continue;
+    const metadata = JSON.parse(match[2]);
+    return { version: match[1], pairs: metadata.pairs, clarifications: metadata.clarifications, careers: metadata.careers };
+  }
+  throw new Error("E2E_SETUP_FAILED: no published teen version found in drizzle/");
+})();
+
 function runWrangler(args) {
   return execFileSync(process.execPath, ["--import", "./scripts/sites-env.mjs", "./node_modules/wrangler/bin/wrangler.js", ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
@@ -249,7 +264,7 @@ try {
     headers: teenHeaders,
     body: JSON.stringify({ test_id: "t-skills" }),
   });
-  assert(teenAssessment.response.status === 201 && teenAssessment.body?.state === "ENTITLED" && teenAssessment.body?.versions?.assessment === "t-skills-teen-v2", "active teen runtime creates a versioned entitled assessment");
+  assert(teenAssessment.response.status === 201 && teenAssessment.body?.state === "ENTITLED" && teenAssessment.body?.versions?.assessment === activeTeen.version, `active teen runtime creates a ${activeTeen.version} entitled assessment (got ${teenAssessment.body?.versions?.assessment})`);
   const teenSessionId = teenAssessment.body.id;
   const teenConsent = await request(`/api/assessments/${teenSessionId}`, {
     method: "PATCH",
@@ -281,7 +296,7 @@ try {
     headers: teenHeaders,
     body: "{}",
   });
-  assert(teenClarifications.response.status === 200 && teenClarifications.body?.adaptive_items?.length === 8 && teenClarifications.body?.state === "ADAPTIVE_IN_PROGRESS", "active teen runtime selects the expected 8 ambiguity questions");
+  assert(teenClarifications.response.status === 200 && teenClarifications.body?.adaptive_items?.length === activeTeen.clarifications && teenClarifications.body?.state === "ADAPTIVE_IN_PROGRESS", "active teen runtime selects the expected 8 ambiguity questions");
   for (const [index, question] of teenClarifications.body.adaptive_items.entries()) {
     const itemId = question.id;
     const response = await request(`/api/assessments/${teenSessionId}/responses`, {
@@ -296,8 +311,8 @@ try {
     headers: teenHeaders,
     body: "{}",
   });
-  assert(teenComplete.response.status === 200 && teenComplete.body?.score?.versions?.assessment === "t-skills-teen-v2" && teenComplete.body?.score?.answered === 83, "active teen scoring and completion persist the current version");
-  assert(teenComplete.body?.report?.coreQuestionCount === 75 && teenComplete.body?.report?.adaptiveQuestionCount === 8 && teenComplete.body?.report?.career?.ranking?.length === 170, "active teen report includes core, clarifications and the complete approved career catalog");
+  assert(teenComplete.response.status === 200 && teenComplete.body?.score?.versions?.assessment === activeTeen.version && teenComplete.body?.score?.answered === activeTeen.pairs + activeTeen.clarifications, "active teen scoring and completion persist the current version");
+  assert(teenComplete.body?.report?.coreQuestionCount === activeTeen.pairs && teenComplete.body?.report?.adaptiveQuestionCount === activeTeen.clarifications && teenComplete.body?.report?.career?.ranking?.length === activeTeen.careers, `active teen report includes core, clarifications and the ${activeTeen.careers}-profession catalog (got ${teenComplete.body?.report?.career?.ranking?.length})`);
 
   const campaigns = await request("/api/admin/campaigns");
   const asyncCampaign = campaigns.body?.data?.find((campaign) => campaign.id === "camp_async_reservation");

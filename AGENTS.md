@@ -18,7 +18,7 @@
   до 8 уточняющих вопросов, карьерные рекомендации, отчёт (веб + PDF).
   Требует аккаунт.
 - **Подростковый тест (`/teen`)** — 75 парных сравнений + 8 уточнений + выбор
-  ценностей/предметов, подбор из каталога профессий (ENT v9, 170 профессий).
+  ценностей/предметов, подбор из каталога профессий (активна teen v6, каталог ENT v9 — 67 профессий).
   Работает **анонимно, целиком в браузере**; PDF тоже собирается в браузере.
 
 Плюс: личный кабинет, админ-консоль (`/admin`: пользователи, роли, CMS,
@@ -275,7 +275,7 @@ cd /c/dev/t-skills-build && git checkout -- . && git apply --whitespace=nowarn /
 | Мёртвый код | `npm run dead-code` (много старых находок вне PDF/паролей) |
 | Сборка | `npm run build` → `dist/server`, `dist/client` |
 | Локальный Worker | `npm start -- --port 8799` (нужны миграции, см. ниже) |
-| E2E smoke (строит сам) | `npm run test:e2e` |
+| E2E smoke (строит сам, ~3 мин; активную teen-версию берёт из миграций) | `npm run test:e2e` |
 | Браузерные (Playwright) | `npm run test:browser` (нужен `npx playwright install chromium`) |
 | Валидатор деплоя | `npm run deploy:config-check` (сейчас падает — см. §10) |
 | Импорт аккаунтов с VPS | `node scripts/import-vps-accounts.mjs --db app.db --out vps-accounts.sql` |
@@ -310,7 +310,7 @@ gh; запускать можно прямо из OneDrive-репозитори�
 - Рабочая копия — `C:\dev\t-skills-ci` (свой клон GitHub, `git clean` перед
   каждым прогоном, `npm ci` только при смене `package-lock.json`), логи —
   `C:\dev\t-skills-ci-logs\<время>-<sha>\`.
-- Шаги: install → typecheck → unit → lint → build → bcc-local →
+- Шаги: install → typecheck → unit → lint → build → bcc-local → e2e →
   deploy-config (последний пока не блокирует — нет юр. значений).
 - Результат пишется в GitHub как commit status `local-ci` и `local-ci/<шаг>`
   — видно в PR как проверки. Нужен `gh auth login`.
@@ -463,9 +463,6 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
    тесту выдан → возврат в кабинете банка → заказ `REFUNDED`.
 
 ### 5) Известные проблемы (не блокеры)
-- `scripts/e2e-smoke.mjs`: подростковая часть ждёт `t-skills-teen-v2`
-  (83 ответа, 8 уточнений) — устарела после v5/v6; две проверки падают. Нужно
-  обновить под активную версию.
 - `npm run deploy:config-check` падает на текущем `wrangler.jsonc`: нет
   `SECURITY_CONTACT_EMAIL`, 16 юридических значений (`SUPPORT_CONTACT`,
   `LEGAL_*`), `LEGAL_DOCUMENTS_APPROVED=false` в production, нет
