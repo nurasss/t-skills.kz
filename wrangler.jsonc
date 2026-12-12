@@ -59,9 +59,11 @@
         "EMAIL_FROM": "T-Skills <noreply@t-skills.kz>",
         "PUBLIC_INDEXING_ENABLED": "false",
         "LEGAL_DOCUMENTS_APPROVED": "false",
-        "PAYMENTS_ENABLED": "false",
-        "ENTITLEMENT_MODE": "beta-free",
+        "PAYMENTS_ENABLED": "true",
+        "ENTITLEMENT_MODE": "payment",
         "PAYMENT_PROVIDER": "bcc",
+        "BCC_MERCHANT_ID": "OPRPOST90040501",
+        "BCC_MERCH_NAME": "T-SKILLS",
         "GOOGLE_LOGIN_ENABLED": "true",
         "GOOGLE_CLIENT_ID": "783932619867-7c39jnn1mkv806no663a6u07m86npisn.apps.googleusercontent.com",
         "AI_ENABLED": "false",
@@ -72,7 +74,7 @@
         "REPORT_PROVIDER": "approved-library",
         "RETENTION_DRY_RUN": "true"
       },
-      "secrets": { "required": ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN", "GOOGLE_CLIENT_SECRET"] },
+      "secrets": { "required": ["RESEND_API_KEY", "AUTH_RATE_LIMIT_SECRET", "PDF_SIGNING_SECRET", "ORBITA_INTERNAL_TOKEN", "GOOGLE_CLIENT_SECRET", "BCC_MAC_KEY", "BCC_TERMINAL_ID"] },
       "d1_databases": [{
         "binding": "DB",
         "database_name": "orbita30-production",
