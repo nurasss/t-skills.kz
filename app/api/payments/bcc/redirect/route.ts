@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getRuntimeEnv } from "@/db";
 import { trustedAppBaseUrl } from "@/lib/app-auth";
 import {
+  BCC_M_INFO_SCRIPT,
   bccOrderNumberFromId,
   buildBccCheckoutForm,
   isBccConfigured,
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
     customerEmail: order.email,
     baseUrl,
     timestamp,
+    clientIp: request.headers.get("cf-connecting-ip"),
   });
 
   const cspHeader = request.headers.get("content-security-policy") || "";
@@ -104,8 +106,12 @@ export async function GET(request: Request) {
     </form>
   </div>
   <script${nonce ? ` nonce="${escapeHtmlAttr(nonce)}"` : ""}>
+    ${BCC_M_INFO_SCRIPT}
     try {
-      document.getElementById("bcc-pay-form").submit();
+      var bccForm = document.getElementById("bcc-pay-form");
+      bccForm.addEventListener("submit", function () { bccFillMInfo(bccForm); });
+      bccFillMInfo(bccForm);
+      bccForm.submit();
     } catch (e) {
       console.error(e);
     }

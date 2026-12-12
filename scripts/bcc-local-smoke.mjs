@@ -104,6 +104,9 @@ try {
   assert(form.MERCHANT === merchant && form.TERMINAL === terminal && form.TRTYPE === "1", "MERCHANT, TERMINAL and TRTYPE are set");
   assert(/^\d{12}$/.test(form.ORDER), "ORDER is a 12-digit number");
   assert(form.NOTIFY_URL === `${baseUrl}/api/payments/webhook`, "NOTIFY_URL points to the webhook");
+  assert(/^[A-Z0-9]{16}$/.test(form.MERCH_RN_ID ?? ""), "MERCH_RN_ID is 16 alphanumerics");
+  assert(form.LANG === "ru", "LANG is set");
+  assert(html.includes("bccFillMInfo(bccForm)"), "page fills M_INFO before submitting");
   const expectedSign = pSign([form.AMOUNT, form.CURRENCY, form.ORDER, form.MERCHANT, form.TERMINAL, form.MERCH_GMT, form.TIMESTAMP, form.TRTYPE, form.NONCE]);
   assert(form.P_SIGN === expectedSign, "P_SIGN matches an independent HMAC-SHA1 over the MPI field order");
   const csp = redirect.headers.get("content-security-policy") ?? "";

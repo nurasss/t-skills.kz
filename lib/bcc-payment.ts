@@ -169,6 +169,51 @@ export function bccNotifyUrl(baseUrl: string): string {
   return `${url.protocol}//${url.hostname}${port}${basePath}/api/payments/webhook`;
 }
 
+/** Returns a syntactically valid IPv4/IPv6 address or null (never echoes arbitrary header text). */
+export function normalizeBccClientIp(value: string | null | undefined): string | null {
+  const ip = (value ?? "").split(",")[0]?.trim() ?? "";
+  if (ip.length === 0 || ip.length > 45) return null;
+  const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+  if (ipv4.test(ip)) return ip;
+  if (/^[0-9a-fA-F:.]+$/.test(ip) && ip.includes(":")) return ip;
+  return null;
+}
+
+/**
+ * Browser-side snippet for the BCC redirect page: fills the M_INFO field with
+ * base64(UTF-8 JSON) of the buyer's browser data (EMV 3-DS names, string
+ * values, as in the bank's test cases) right before the form is submitted.
+ * Kept as plain ES5 so it runs inline without bundling.
+ */
+export const BCC_M_INFO_SCRIPT = `function bccFillMInfo(form) {
+  try {
+    var s = window.screen || {};
+    var info = {
+      browserScreenHeight: String(s.height || ""),
+      browserScreenWidth: String(s.width || ""),
+      browserColorDepth: String(s.colorDepth || ""),
+      browserLanguage: String(navigator.language || ""),
+      browserTZ: String(new Date().getTimezoneOffset()),
+      browserJavaEnabled: "false",
+      browserJavascriptEnabled: "true"
+    };
+    var json = JSON.stringify(info);
+    var bytes = new TextEncoder().encode(json);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    var input = form.querySelector('input[name="M_INFO"]');
+    if (!input) {
+      input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "M_INFO";
+      form.appendChild(input);
+    }
+    input.value = btoa(bin);
+  } catch (e) {
+    console.error(e);
+  }
+}`;
+
 export async function buildBccCheckoutForm(input: {
   env: OrbitaRuntimeEnv;
   orderId: string;
@@ -178,13 +223,16 @@ export async function buildBccCheckoutForm(input: {
   customerEmail?: string | null;
   baseUrl: string;
   timestamp: string;
+  /** Buyer's IP address (CLIENT_IP); the bank asks for the real one. */
+  clientIp?: string | null;
 }): Promise<BccCheckoutFormSpec> {
   const merchant = input.env.BCC_MERCHANT_ID?.trim() ?? "";
   const terminal = input.env.BCC_TERMINAL_ID?.trim() ?? "";
   const macKey = input.env.BCC_MAC_KEY?.trim() ?? "";
   const merchName = input.env.BCC_MERCH_NAME?.trim() || "T-SKILLS.KZ";
+  // The bank requires MERCH_RN_ID to be unique per purchase (16 alphanumerics),
+  // so it is always derived from the order and timestamp, never configured.
   const merchRnId =
-    input.env.BCC_MERCH_RN_ID?.trim() ||
     `TSK${bytesToUpperHex(
       (await crypto.subtle.digest(
         "SHA-256",
@@ -218,6 +266,7 @@ export async function buildBccCheckoutForm(input: {
     TERMINAL: terminal,
     EMAIL: input.customerEmail?.trim() || "",
     TRTYPE: trtype,
+    LANG: "ru",
     COUNTRY: "KZ",
     MERCH_GMT: merchGmt,
     TIMESTAMP: input.timestamp,
@@ -226,9 +275,13 @@ export async function buildBccCheckoutForm(input: {
     NOTIFY_URL: notifyUrl,
     P_SIGN: pSign,
   };
-  if (merchRnId) {
-    fields.MERCH_RN_ID = merchRnId;
+  fields.MERCH_RN_ID = merchRnId;
+  const clientIp = normalizeBccClientIp(input.clientIp);
+  if (clientIp) {
+    fields.CLIENT_IP = clientIp;
   }
+  // M_INFO (base64 JSON with the buyer's browser data) can only be filled in
+  // the browser, see bccMInfoScript(); it is not part of P_SIGN.
 
   return {
     actionUrl: bccGatewayUrl(input.env),

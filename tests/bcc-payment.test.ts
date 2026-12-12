@@ -11,6 +11,8 @@ import {
   computeBccPSign,
   formatBccMacField,
   isBccConfigured,
+  normalizeBccClientIp,
+  BCC_M_INFO_SCRIPT,
   parseAndVerifyBccCallback,
   signBccRedirectToken,
   verifyBccRedirectToken,
@@ -92,8 +94,13 @@ test("buildBccCheckoutForm produces signed MPI form fields and parseAndVerifyBcc
     customerEmail: "student@t-skills.kz",
     baseUrl: "https://t-skills.kz",
     timestamp: "20261020123000",
+    clientIp: "203.0.113.7",
   });
 
+  assert.equal(form.fields.CLIENT_IP, "203.0.113.7");
+  assert.equal(form.fields.LANG, "ru");
+  assert.match(form.fields.MERCH_RN_ID, /^[A-Z0-9]{16}$/);
+  assert.equal(form.fields.M_INFO, undefined, "M_INFO is filled in the browser");
   assert.equal(form.actionUrl, "https://3dsecure.bcc.kz/webview");
   assert.equal(form.fields.AMOUNT, "5000.00");
   // BCC expects the ISO 4217 numeric code (KZT -> 398).
@@ -196,4 +203,38 @@ test("CSP form-action lets the redirect page post to BCC gateways on non-default
   const formAction = contentSecurityPolicy().split(";").map((d) => d.trim()).find((d) => d.startsWith("form-action ")) ?? "";
   assert.match(formAction, /https:\/\/test3ds\.bcc\.kz:\*/);
   assert.match(formAction, /https:\/\/3dsecure\.bcc\.kz:\*/);
+});
+
+test("normalizeBccClientIp keeps only real IP addresses", () => {
+  assert.equal(normalizeBccClientIp("203.0.113.7"), "203.0.113.7");
+  assert.equal(normalizeBccClientIp("203.0.113.7, 10.0.0.1"), "203.0.113.7");
+  assert.equal(normalizeBccClientIp("2001:db8::1"), "2001:db8::1");
+  assert.equal(normalizeBccClientIp("<script>"), null);
+  assert.equal(normalizeBccClientIp("999.1.1.1"), null);
+  assert.equal(normalizeBccClientIp(""), null);
+  assert.equal(normalizeBccClientIp(null), null);
+});
+
+test("BCC M_INFO script encodes browser data as base64 JSON", () => {
+  const appended: { name: string; value: string; type: string }[] = [];
+  const form = {
+    querySelector: () => null,
+    appendChild: (el: { name: string; value: string; type: string }) => appended.push(el),
+  };
+  const sandbox = {
+    window: { screen: { height: 1080, width: 1920, colorDepth: 24 } },
+    navigator: { language: "ru-RU" },
+    document: { createElement: () => ({ name: "", value: "", type: "" }) },
+    TextEncoder,
+    btoa,
+    console,
+  };
+  const fill = new Function(...Object.keys(sandbox), `${BCC_M_INFO_SCRIPT}; return bccFillMInfo;`)(...Object.values(sandbox));
+  fill(form);
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].name, "M_INFO");
+  const info = JSON.parse(Buffer.from(appended[0].value, "base64").toString("utf8"));
+  assert.equal(info.browserScreenHeight, "1080");
+  assert.equal(info.browserScreenWidth, "1920");
+  assert.equal(info.browserLanguage, "ru-RU");
 });
