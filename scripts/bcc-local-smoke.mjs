@@ -118,6 +118,11 @@ try {
   };
   const signedSuccess = { ...success, P_SIGN: pSign(Object.values(success)) };
 
+  const paymentState = async (orderId, extra = "") => (await (await fetch(`${baseUrl}/thank-you?order_id=${encodeURIComponent(orderId)}${extra}`, { headers: { "x-orbita-preview-user": userId } })).text()).match(/data-payment-state="(\w+)"/)?.[1];
+  assert(await paymentState(order.order_id) === "pending", "before the bank confirms, the return page says the payment is being checked (not paid)");
+  assert(await paymentState(order.order_id, "&check=15") === "failed", "an order the bank never confirmed ends as not paid");
+  assert(await paymentState("ord_someone_else") === "failed", "another or unknown order never shows as paid");
+
   const tampered = await callback({ ...signedSuccess, AMOUNT: "1.00" });
   assert(tampered.status === 400 && tampered.body?.error === "BCC_SIGNATURE_INVALID", "tampered callback is rejected");
 
@@ -135,7 +140,7 @@ try {
   assert(assessment.status === 201, `paid user can start the test (HTTP ${assessment.status})`);
 
   const thankYou = await fetch(`${baseUrl}/thank-you?order_id=${encodeURIComponent(order.order_id)}`, { headers: { "x-orbita-preview-user": userId } });
-  assert(thankYou.status === 200, "BACKREF thank-you page renders");
+  assert(thankYou.status === 200 && (await thankYou.text()).includes('data-payment-state="success"'), "after the signed confirmation the return page says paid");
 
   // A declined payment for a second order must not grant access.
   const second = await (await fetch(`${baseUrl}/api/checkout`, { method: "POST", headers: { ...headers, "Idempotency-Key": `${userId}:2` }, body: JSON.stringify({ test_id: "t-skills" }) })).json();
@@ -147,6 +152,7 @@ try {
     const failed = await callback({ ...declined, P_SIGN: pSign(Object.values(declined)) });
     const [secondRow] = d1(`SELECT status FROM orders WHERE id = '${second.order_id}'`);
     assert(failed.status === 200 && secondRow?.status !== "PAID" && d1(`SELECT id FROM entitlements WHERE order_id = '${second.order_id}'`).length === 0, `declined callback grants nothing (order ${secondRow?.status})`);
+    assert(await paymentState(second.order_id) === "failed", "after a declined payment the return page says not paid");
   } else {
     checks.push(`second checkout not offered (${JSON.stringify(second)})`);
   }

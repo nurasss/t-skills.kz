@@ -1189,6 +1189,19 @@ export async function findOrderByCheckoutId(providerCheckoutId: string) {
   return row ?? null;
 }
 
+/** The viewer's own order, for the post-payment status page (null for other users' orders). */
+export async function getViewerOrderStatus(userId: string, orderId: string) {
+  const row = await ensureDatabase()
+    .prepare(
+      `SELECT o.id, o.test_id, o.status, o.amount_minor, o.currency, o.created_at,
+              EXISTS (SELECT 1 FROM entitlements e WHERE e.order_id = o.id AND e.status = 'ACTIVE') AS entitled
+       FROM orders o WHERE o.id = ? AND o.user_id = ? LIMIT 1`,
+    )
+    .bind(orderId, userId)
+    .first<{ id: string; test_id: string; status: string; amount_minor: number; currency: string; created_at: number; entitled: number }>();
+  return row ?? null;
+}
+
 export async function getOrderForBccRedirect(orderId: string) {
   const row = await ensureDatabase()
     .prepare(
