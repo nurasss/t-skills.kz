@@ -5,7 +5,6 @@ import { T_SKILLS_TEEN_V5_VERSION_IDS, T_SKILLS_TEST_ID } from "@/lib/t-skills/v
 import { verifyStripeSignature } from "@/lib/stripe-signature";
 import { bccOrderNumberFromId, formatBccTimestamp, isBccConfigured, parseAndVerifyBccCallback, signBccRedirectToken } from "@/lib/bcc-payment";
 import type { Viewer } from "@/lib/server-auth";
-import { paymentsEnabled } from "@/lib/runtime-config";
 import { paymentsFeatureEnabled } from "@/lib/feature-flags";
 import { isCheckoutEnabled } from "@/lib/system-settings";
 import { trustedAppBaseUrl } from "@/lib/app-auth";
@@ -43,26 +42,12 @@ export type PublicTestConfig = {
   description: string;
 };
 
-function providerSecretsConfigured(runtimeEnv: ReturnType<typeof getRuntimeEnv>, provider: string): boolean {
-  if (provider === "bcc") return isBccConfigured(runtimeEnv);
-  if (provider === "stripe") {
-    return Boolean(
-      runtimeEnv.STRIPE_SECRET_KEY?.trim() &&
-      runtimeEnv.STRIPE_WEBHOOK_SECRET?.trim() &&
-      runtimeEnv.PDF_SIGNING_SECRET?.trim(),
-    );
-  }
-  return false;
-}
-
 export function getPublicTestConfig(): PublicTestConfig {
   const runtimeEnv = getRuntimeEnv();
-  const paymentFlowEnabled = paymentsEnabled(runtimeEnv);
   const rawAmount = Number(runtimeEnv.ASSESSMENT_PRICE_MINOR ?? "");
   const amountMinor = Number.isSafeInteger(rawAmount) && rawAmount > 0 ? rawAmount : 1000000;
   const configuredCurrency = (runtimeEnv.ASSESSMENT_CURRENCY ?? "KZT").trim().toUpperCase();
   const validCurrency = /^[A-Z]{3}$/.test(configuredCurrency);
-  const provider = (runtimeEnv.PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
   return {
     id: T_SKILLS_TEST_ID,
     name: "T-Skills",
@@ -98,8 +83,6 @@ async function registryPricing(testId: string): Promise<RegistryPricing | null> 
 export async function getPublicTestConfigAsync(): Promise<PublicTestConfig> {
   const base = getPublicTestConfig();
   const pricing = await registryPricing(T_SKILLS_TEST_ID);
-  const runtimeEnv = getRuntimeEnv();
-  const provider = (runtimeEnv.PAYMENT_PROVIDER ?? "stripe").trim().toLowerCase();
   const paymentFlowEnabled = await paymentsFeatureEnabled();
   const checkoutAllowed = paymentFlowEnabled && (await isCheckoutEnabled());
   if (!pricing) return { ...base, availableForCheckout: checkoutAllowed && base.availableForCheckout, accessMode: paymentFlowEnabled ? "payment" : "beta-free" };

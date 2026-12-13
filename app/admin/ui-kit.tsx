@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { fetchJsonResponse } from "@/app/orbita-api";
 import styles from "./admin-console.module.css";
 
 export type JsonRecord = Record<string, unknown>;
@@ -124,57 +125,8 @@ export function parseDateTimeLocal(value: string): number | null {
   return Number.isFinite(millis) ? millis : null;
 }
 
-function readCookie(name: string) {
-  if (typeof document === "undefined") return null;
-  const prefix = `${name}=`;
-  return document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix))?.slice(prefix.length) ?? null;
-}
-
-let cachedCsrfToken: string | null = null;
-let csrfPromise: Promise<string | null> | null = null;
-
-async function ensureCsrf(): Promise<string | null> {
-  const cookieVal = readCookie("orbita_csrf");
-  if (cookieVal) {
-    try {
-      return decodeURIComponent(cookieVal);
-    } catch {
-      return cookieVal;
-    }
-  }
-  if (cachedCsrfToken) return cachedCsrfToken;
-  csrfPromise ??= fetch("/api/auth/csrf", { credentials: "include", cache: "no-store" })
-    .then(async (res) => {
-      const data = (await res.json().catch(() => null)) as { csrf_token?: string } | null;
-      if (data?.csrf_token) {
-        cachedCsrfToken = data.csrf_token;
-      }
-      return cachedCsrfToken;
-    })
-    .catch(() => null)
-    .finally(() => {
-      csrfPromise = null;
-    });
-  return await csrfPromise;
-}
-
 export async function apiJson<T = JsonRecord>(url: string, init?: RequestInit): Promise<T> {
-  const method = (init?.method ?? "GET").toUpperCase();
-  const headers = new Headers(init?.headers);
-  if (!["GET", "HEAD", "OPTIONS"].includes(method) && typeof window !== "undefined") {
-    const token = (await ensureCsrf()) || readCookie("orbita_csrf");
-    if (token) {
-      try {
-        headers.set("X-CSRF-Token", decodeURIComponent(token));
-      } catch {
-        headers.set("X-CSRF-Token", token);
-      }
-    }
-  }
-  if (init?.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-  const response = await fetch(url, { ...init, credentials: "include", headers });
+  const response = await fetchJsonResponse(url, init);
   const payload = await response.json().catch(() => null) as JsonRecord | null;
   if (!response.ok) {
     const error = payload?.error;

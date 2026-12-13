@@ -66,101 +66,55 @@ export function scoreEntV9Subjects(
   profession: TeenProfession,
   userSubjects: readonly TeenSubjectId[],
 ): number {
-  const chosen = new Set(userSubjects);
-  if (chosen.size === 0) return 0.1;
+  return scoreDistinctSubjects(profession, [...new Set(userSubjects)]);
+}
 
+function scoreDistinctSubjects(profession: TeenProfession, chosen: readonly TeenSubjectId[]): number {
+  if (!chosen.length) return 0.1;
   const ent = profession.entV9;
   if (!ent) {
-    const matched = profession.subjectTags.filter((tag) => chosen.has(tag)).length;
-    if (matched >= 3) return 1.0;
-    if (matched === 2) return 0.88;
-    if (matched === 1) return 0.45;
-    return 0.1;
+    const count = profession.subjectTags.filter((tag) => chosen.includes(tag)).length;
+    return count >= 3 ? 1 : count === 2 ? 0.88 : count === 1 ? 0.45 : 0.1;
   }
 
-  const allNeeded = new Set(ent.neededSubjects);
-  const allUseful = new Set(ent.usefulSubjects);
-  const allAux = new Set<TeenSubjectId>([
-    ...ent.neededSubjects,
-    ...ent.usefulSubjects,
-    ...ent.primaryPairs.flat(),
-    ...ent.secondaryPairs.flat(),
-  ]);
+  // Count each selected subject once even when it appears in several lists.
+  let needed = 0, useful = 0, relevant = 0, profile = 0;
+  for (const subject of chosen) {
+    const required = ent.neededSubjects.includes(subject);
+    const extra = ent.usefulSubjects.includes(subject);
+    const matches = (pair: TeenSubjectId[]) => pair.includes(subject);
+    const isProfile = ent.primaryPairs.some(matches) || ent.secondaryPairs.some(matches);
+    if (required) needed++;
+    else if (extra) useful++;
+    if (isProfile) profile++;
+    if (required || extra || isProfile) relevant++;
+  }
+  if (!profile) {
+    if (needed + useful >= 3 || (needed && needed + useful >= 2)) return 0.45;
+    if (needed || useful === 2) return 0.35;
+    return useful ? 0.25 : 0.1;
+  }
 
-  let bestScore = 0.1;
-
-  // 1. Основная пара профильных предметов
+  let best = relevant >= 2 ? 0.65 : 0.45;
   for (const pair of ent.primaryPairs) {
-    if (pair.length >= 2) {
-      if (pair.every((s) => chosen.has(s))) {
-        const pairSet = new Set(pair);
-        const hasThird = [...chosen].some((s) => !pairSet.has(s) && allAux.has(s));
-        bestScore = Math.max(bestScore, hasThird ? 1.0 : 0.88);
-      }
-    } else if (pair.length === 1) {
-      const profSubj = pair[0]!;
-      if (chosen.has(profSubj)) {
-        const otherNeeded = [...chosen].filter((s) => s !== profSubj && allNeeded.has(s));
-        const otherUseful = [...chosen].filter((s) => s !== profSubj && !allNeeded.has(s) && allUseful.has(s));
-        const totalOther = otherNeeded.length + otherUseful.length;
-        if (totalOther >= 2) {
-          bestScore = Math.max(bestScore, 1.0);
-        } else if (otherNeeded.length >= 1) {
-          bestScore = Math.max(bestScore, 0.88);
-        } else if (otherUseful.length >= 1) {
-          bestScore = Math.max(bestScore, 0.65);
-        } else {
-          bestScore = Math.max(bestScore, 0.45);
-        }
-      }
+    if (!pair.length || !pair.every((s) => chosen.includes(s))) continue;
+    if (pair.length > 1) {
+      if (relevant > new Set(pair).size) return 1;
+      best = 0.88;
+    } else {
+      const required = Number(ent.neededSubjects.includes(pair[0]));
+      const counted = required || Number(ent.usefulSubjects.includes(pair[0]));
+      if (needed + useful - counted >= 2) return 1;
+      if (needed > required) best = 0.88;
     }
   }
-
-  if (bestScore >= 1.0) return 1.0;
-
-  // 2. Второстепенная пара профильных предметов (в скобках)
+  if (best === 0.88) return best;
   for (const pair of ent.secondaryPairs) {
-    if (pair.length >= 2 && pair.every((s) => chosen.has(s))) {
-      const pairSet = new Set(pair);
-      const hasThird = [...chosen].some((s) => !pairSet.has(s) && allAux.has(s));
-      bestScore = Math.max(bestScore, hasThird ? 0.78 : 0.65);
-    }
+    if (pair.length < 2 || !pair.every((s) => chosen.includes(s))) continue;
+    if (relevant > new Set(pair).size) return 0.78;
+    best = 0.65;
   }
-
-  if (bestScore >= 0.78) return bestScore;
-
-  // 3. Совпал 1 профильный предмет (+ вспомогательные или без них)
-  const profileSubjects = new Set<TeenSubjectId>([
-    ...ent.primaryPairs.flat(),
-    ...ent.secondaryPairs.flat(),
-  ]);
-  const matchedProfile = [...chosen].filter((s) => profileSubjects.has(s));
-  if (matchedProfile.length >= 1) {
-    const hasAux = [...chosen].some(
-      (s) => s !== matchedProfile[0] && (allNeeded.has(s) || allUseful.has(s) || profileSubjects.has(s)),
-    );
-    bestScore = Math.max(bestScore, hasAux ? 0.65 : 0.45);
-  }
-
-  if (bestScore >= 0.45) return bestScore;
-
-  // 4. Совпали только нужные или полезные предметы (0.25 - 0.45)
-  const neededCount = [...chosen].filter((s) => allNeeded.has(s)).length;
-  const usefulCount = [...chosen].filter((s) => !allNeeded.has(s) && allUseful.has(s)).length;
-  const totalAuxCount = neededCount + usefulCount;
-
-  if (totalAuxCount >= 3 || neededCount >= 2 || (neededCount >= 1 && usefulCount >= 1)) {
-    return 0.45;
-  }
-  if (neededCount === 1 || usefulCount === 2) {
-    return 0.35;
-  }
-  if (usefulCount === 1) {
-    return 0.25;
-  }
-
-  // 5. Нет пересечений
-  return 0.1;
+  return best;
 }
 
 /**
@@ -172,11 +126,11 @@ export function scoreEntV9Values(
   profession: TeenProfession,
   userTopValues: readonly TeenValueId[],
 ): number {
-  const topSet = new Set(userTopValues.slice(0, TEEN_VALUE_FIT_TOP));
+  const top = userTopValues.slice(0, TEEN_VALUE_FIT_TOP);
   const pointsByPosition = [3, 2, 1, 1];
   let points = 0;
   profession.valueFit.slice(0, 4).forEach((valueId, index) => {
-    if (topSet.has(valueId)) {
+    if (top.includes(valueId)) {
       points += pointsByPosition[index] ?? 0;
     }
   });
@@ -212,13 +166,13 @@ export function scoreTeenCareersEntV9(
 ): TeenCareerScore[] {
   const orderedTraits = rankTeenTraitIds(totals, tieBreak);
   const rankMap = new Map<TeenTraitId, number>(orderedTraits.map((traitId, index) => [traitId, index + 1]));
-  const topValues = onboarding.valueRanking.slice(0, TEEN_VALUE_FIT_TOP);
+  const subjects = [...new Set(onboarding.subjects)];
 
   return catalog
     .filter((profession) => profession.active)
     .map((profession) => {
-      const sSubjects = scoreEntV9Subjects(profession, onboarding.subjects);
-      const sValues = scoreEntV9Values(profession, topValues);
+      const sSubjects = scoreDistinctSubjects(profession, subjects);
+      const sValues = scoreEntV9Values(profession, onboarding.valueRanking);
       const sTraits = scoreEntV9Traits(profession, rankMap);
       const traitScore = round6(TEEN_ENT_V9_WEIGHT_TRAITS * sTraits);
       const valueBonus = round6(TEEN_ENT_V9_WEIGHT_VALUES * sValues);

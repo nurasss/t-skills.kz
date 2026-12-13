@@ -10,7 +10,7 @@ export class ApiClientError extends Error {
   }
 }
 
-let csrfRequest: Promise<void> | null = null;
+let csrfRequest: Promise<string | null> | null = null;
 const PENDING_RESPONSE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PENDING_RESPONSES = 100;
 
@@ -21,17 +21,22 @@ function readCookie(name: string) {
 }
 
 async function ensureCsrfToken() {
-  if (readCookie("orbita_csrf")) return;
-  csrfRequest ??= fetch("/api/auth/csrf", { credentials: "include", cache: "no-store" }).then(() => undefined).finally(() => { csrfRequest = null; });
-  await csrfRequest;
+  const cookie = readCookie("orbita_csrf");
+  if (cookie) return cookie;
+  csrfRequest ??= fetch("/api/auth/csrf", { credentials: "include", cache: "no-store" })
+    .then(async (response) => {
+      const body = await response.json().catch(() => null) as { csrf_token?: unknown } | null;
+      return readCookie("orbita_csrf") ?? (response.ok && typeof body?.csrf_token === "string" ? body.csrf_token : null);
+    })
+    .finally(() => { csrfRequest = null; });
+  return csrfRequest;
 }
 
-export async function apiJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+export async function fetchJsonResponse(input: RequestInfo | URL, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   const method = (init?.method ?? "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && typeof window !== "undefined") {
-    await ensureCsrfToken();
-    const token = readCookie("orbita_csrf");
+    const token = await ensureCsrfToken();
     if (token) {
       try {
         headers.set("X-CSRF-Token", decodeURIComponent(token));
@@ -41,7 +46,11 @@ export async function apiJson<T>(input: RequestInfo | URL, init?: RequestInit): 
     }
   }
   if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const response = await fetch(input, { ...init, credentials: "include", headers });
+  return fetch(input, { ...init, credentials: "include", headers });
+}
+
+export async function apiJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+  const response = await fetchJsonResponse(input, init);
   const payload = await response.json().catch(() => ({})) as { error?: string | { code?: string; message?: string }; message?: string } & T;
   if (!response.ok) {
     const error = payload.error;

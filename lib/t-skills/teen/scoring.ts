@@ -110,6 +110,8 @@ export function applyTeenStage2Correction(
   return { ...totals, [traitId]: totals[traitId] + weight * value };
 }
 
+const traitIndex = new Map(TEEN_TRAIT_IDS.map((id, i) => [id, i]));
+
 export const TEEN_SCORING_V3 = "teen-scoring-v3" as const;
 
 /**
@@ -128,29 +130,35 @@ export function estimateTeenTraitsGraph(
 ): TeenStage1Totals {
   const ids = TEEN_TRAIT_IDS;
   const n = ids.length;
-  const index = new Map<TeenTraitId, number>(ids.map((id, i) => [id, i]));
-  const matrix = ids.map((_, row) => ids.map((__, col) => (row === col ? ridge : 0)).concat(totals[ids[row]] ?? 0));
-  for (const item of items) {
-    const a = index.get(item.leftTraitId)!;
-    const b = index.get(item.rightTraitId)!;
-    matrix[a][a] += 1;
-    matrix[b][b] += 1;
-    matrix[a][b] -= 1;
-    matrix[b][a] -= 1;
+  const stride = n + 1;
+  const matrix = new Float64Array(n * stride);
+  for (let i = 0; i < n; i++) {
+    matrix[i * stride + i] = ridge;
+    matrix[i * stride + n] = totals[ids[i]] ?? 0;
   }
-  // Symmetric positive definite (ridge > 0): Gaussian elimination without pivoting is stable.
-  for (let col = 0; col < n; col += 1) {
-    for (let row = col + 1; row < n; row += 1) {
-      const factor = matrix[row][col] / matrix[col][col];
+  for (const item of items) {
+    const a = traitIndex.get(item.leftTraitId)!;
+    const b = traitIndex.get(item.rightTraitId)!;
+    matrix[a * stride + a]++;
+    matrix[b * stride + b]++;
+    matrix[a * stride + b]--;
+    matrix[b * stride + a]--;
+  }
+  // Preserve the frozen elimination order, including the augmented column.
+  for (let col = 0; col < n; col++) {
+    const pivot = col * stride;
+    for (let row = pivot + stride; row < matrix.length; row += stride) {
+      const factor = matrix[row + col] / matrix[pivot + col];
       if (factor === 0) continue;
-      for (let k = col; k <= n; k += 1) matrix[row][k] -= factor * matrix[col][k];
+      for (let k = col; k <= n; k++) matrix[row + k] -= factor * matrix[pivot + k];
     }
   }
   const theta = new Array<number>(n).fill(0);
-  for (let row = n - 1; row >= 0; row -= 1) {
-    let sum = matrix[row][n];
-    for (let k = row + 1; k < n; k += 1) sum -= matrix[row][k] * theta[k];
-    theta[row] = sum / matrix[row][row];
+  for (let i = n - 1; i >= 0; i--) {
+    const row = i * stride;
+    let sum = matrix[row + n];
+    for (let k = i + 1; k < n; k++) sum -= matrix[row + k] * theta[k];
+    theta[i] = sum / matrix[row + i];
   }
   const rms = (values: readonly number[]) => Math.sqrt(values.reduce((sum, v) => sum + v * v, 0) / values.length);
   const targetRms = rms(ids.map((id) => totals[id] ?? 0));

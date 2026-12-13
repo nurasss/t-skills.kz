@@ -642,13 +642,6 @@ rows.forEach((row, idx) => {
   const titleRu = rawTitle.trim();
   const titleKk = meta.titleKk;
 
-  // Parse useful subjects
-  const usefulSubjects = rawUseful
-    ? rawUseful.split(",").map((s) => s.trim()).filter(Boolean).map((name) => {
-        // Handle "Творческие (ИЗО, музыка)" which has a comma inside
-        return name;
-      })
-    : [];
   // Proper parser for useful subjects considering "Творческие (ИЗО, музыка)"
   const normalizedUseful = rawUseful.replace(/Творческие \(ИЗО,\s*музыка\)/g, "Творческие (ИЗО и музыка)");
   const parsedUseful = normalizedUseful

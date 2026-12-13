@@ -5,9 +5,9 @@ import { TeenOnboardingView } from "@/app/views/onboarding/teen-onboarding-view"
 import { teenRuntimeContent } from "@/lib/t-skills/teen/runtime";
 import { scoreTeenStage1, selectTeenStage2, teenTotalsForScoringVersion } from "@/lib/t-skills/teen/scoring";
 import { scoreTeenCareers, TEEN_CAREER_MATCHING_ENT_V9 } from "@/lib/t-skills/teen/matching";
-import { buildTeenReport, type TeenReport } from "@/lib/t-skills/teen/report";
+import { buildTeenReport } from "@/lib/t-skills/teen/report";
 import { TEEN_UI, type TeenLocale } from "@/lib/t-skills/teen/ui-strings";
-import { TEEN_CAREER_CATALOG_ENT_V9, teenCareerCatalog, teenCareerEntry } from "@/lib/t-skills/teen/careers";
+import { TEEN_CAREER_CATALOG_ENT_V9, teenCareerCatalog } from "@/lib/t-skills/teen/careers";
 import { traitDomainHex } from "@/lib/trait-domains";
 import { TEEN_ENT_V9_VERSION_IDS, TEEN_V5_VERSION_IDS, type TeenOnboarding } from "@/lib/t-skills/teen/taxonomy";
 import "@/app/views/teen/teen.css";
@@ -88,8 +88,12 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
   useEffect(() => {
     // Исключение: клиентский хайдрейт persisted-стейта (SSR localStorage недоступен).
     const saved = loadState();
+    // Count only answers belonging to this bank, even for an older or damaged draft.
+    const answers75 = Object.fromEntries(content.items75
+      .filter(({ id }) => typeof saved.answers75[id] === "number")
+      .map(({ id }) => [id, saved.answers75[id]]));
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState(saved);
+    setState({ ...saved, answers75 });
     setLocale(loadLocale());
     // FIX3: вернуться к первому неотвеченному вопросу, а не к началу.
     const firstUnanswered = content.items75.findIndex((item) => typeof saved.answers75[item.id] !== "number");
@@ -111,31 +115,23 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
     }
   };
 
-  const stage1 = useMemo(
-    () => scoreTeenStage1(content.items75.map((item) => ({ id: item.id, leftTraitId: item.leftTraitId, rightTraitId: item.rightTraitId })), state.answers75),
-    [content, state.answers75],
-  );
-  const stage2Traits = useMemo(() => selectTeenStage2(stage1.totals, stage1.contributions), [stage1]);
-  const stage2Questions = useMemo(
-    () => stage2Traits.map((traitId) => content.stage2.find((question) => question.traitId === traitId)!).filter(Boolean),
-    [content, stage2Traits],
-  );
-  const totalsAfterStage2 = useMemo(() => {
-    const stage2 = stage2Questions
-      .filter((question) => typeof state.stage2answers[question.id] === "number")
-      .map((question) => ({ traitId: question.traitId, value: state.stage2answers[question.id] }));
-    const items = content.items75.map((item) => ({ id: item.id, leftTraitId: item.leftTraitId, rightTraitId: item.rightTraitId }));
-    return teenTotalsForScoringVersion(TEEN_V5_VERSION_IDS.scoring, items, state.answers75, stage2);
-  }, [content, stage2Questions, state.answers75, state.stage2answers]);
-  const catalog = useMemo(() => teenCareerCatalog(TEEN_CAREER_CATALOG_ENT_V9, locale), [locale]);
-  const ranked = useMemo(
-    () => (state.onboarding ? scoreTeenCareers(totalsAfterStage2, catalog, state.onboarding, TEEN_CAREER_MATCHING_ENT_V9, stage1.totals) : []),
-    [totalsAfterStage2, catalog, state.onboarding, stage1.totals],
-  );
-  const report: TeenReport | null = useMemo(
-    () => (state.onboarding ? buildTeenReport({ ...content, professions: [...catalog] }, totalsAfterStage2, ranked, state.onboarding, 5, 5, TEEN_ENT_V9_VERSION_IDS, stage1.totals) : null),
-    [content, catalog, totalsAfterStage2, ranked, state.onboarding, stage1.totals],
-  );
+  const answeredStatic = Object.keys(state.answers75).length;
+  const stage1 = useMemo(() => {
+    if (answeredStatic < content.items75.length) return null;
+    const { totals, contributions } = scoreTeenStage1(content.items75, state.answers75);
+    const questions = selectTeenStage2(totals, contributions)
+      .map((trait) => content.stage2.find((q) => q.traitId === trait)!).filter(Boolean);
+    return { totals, questions };
+  }, [answeredStatic, content, state.answers75]);
+  const stage2Index = stage1?.questions.findIndex((q) => typeof state.stage2answers[q.id] !== "number") ?? -1;
+  const report = useMemo(() => {
+    if (!stage1 || stage2Index !== -1 || !state.onboarding) return null;
+    const corrections = stage1.questions.map((q) => ({ traitId: q.traitId, value: state.stage2answers[q.id] }));
+    const totals = teenTotalsForScoringVersion(TEEN_V5_VERSION_IDS.scoring, content.items75, state.answers75, corrections);
+    const professions = [...teenCareerCatalog(TEEN_CAREER_CATALOG_ENT_V9, locale)];
+    const ranked = scoreTeenCareers(totals, professions, state.onboarding, TEEN_CAREER_MATCHING_ENT_V9, stage1.totals);
+    return buildTeenReport({ ...content, professions }, totals, ranked, state.onboarding, 5, 5, TEEN_ENT_V9_VERSION_IDS, stage1.totals);
+  }, [content, locale, stage1, stage2Index, state]);
 
   if (!hydrated) return null;
 
@@ -160,8 +156,7 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
     );
   }
 
-  const answeredStatic = content.items75.filter((item) => typeof state.answers75[item.id] === "number").length;
-  if (answeredStatic < content.items75.length) {
+  if (!stage1) {
     const index = Math.min(staticIndex, content.items75.length - 1);
     const item = content.items75[index];
     const texts = content.items75Texts[item.id];
@@ -205,8 +200,8 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
     );
   }
 
-  const stage2Index = stage2Questions.findIndex((question) => typeof state.stage2answers[question.id] !== "number");
   if (stage2Index !== -1) {
+    const stage2Questions = stage1.questions;
     const question = stage2Questions[stage2Index];
     // FIX4: «Назад» снимает предыдущий ответ — derived-индекс сам отъезжает.
     const goBackStage2 = () => {
@@ -293,11 +288,7 @@ export function TeenFlowView({ onHome }: { onHome: () => void }) {
           <>
             <div className="ov-teen-careers">
               {report.careers.map((career, index) => {
-                const catalogEntry = teenCareerEntry(TEEN_CAREER_CATALOG_ENT_V9, career.professionId, locale);
-                const title = catalogEntry?.title ?? career.title;
-                const sphere = catalogEntry?.sphere ?? career.sphere;
-                const education = catalogEntry?.education ?? career.education;
-                const description = catalogEntry?.description ?? career.description;
+                const { title, sphere, education, description } = career;
                 return (
                 <article key={career.professionId} className="ov-teen-career-card">
                   <span className="ov-teen-career-rank">{index + 1}</span>

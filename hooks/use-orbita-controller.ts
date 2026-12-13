@@ -736,21 +736,13 @@ export function useOrbitaController({
   }, [view, phase, questionIndex, adaptiveIndex]);
 
   useEffect(() => {
+    if (view !== initialView && !["checkout", "support", "account", "privacy", "terms", "methodology"].includes(view)) return;
     let cancelled = false;
     void apiJson<PublicCatalog>("/api/catalog")
       .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    if (view !== "checkout" && view !== "support" && view !== "account" && view !== "privacy" && view !== "terms" && view !== "methodology") return;
-    let cancelled = false;
-    void apiJson<PublicCatalog>("/api/catalog")
-      .then((payload) => { if (!cancelled) setPublicCatalog(payload); })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [view]);
+  }, [view, initialView]);
 
   useEffect(() => {
     if (view !== "catalog" || demoMode) return;

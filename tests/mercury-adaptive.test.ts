@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fc from "fast-check";
 
 import { buildAdaptiveContext, buildV2DemoResponses, scoreCore60 } from "@/lib/orbita-v2-engine";
 import {
@@ -84,4 +85,12 @@ test("provider retries malformed/failed responses twice and then falls back with
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("d3ea99f: normalized Mercury cluster names are unique", () => {
+  fc.assert(fc.property(fc.integer({ min: 10, max: 15 }), fc.nat(8), fc.integer({ min: 1, max: 8 }), (n, i, spaces) => {
+    const questions = validQuestions(n);
+    questions[n - 1].semanticCluster = " ".repeat(spaces) + questions[i].semanticCluster;
+    assert.throws(() => validateGeneratedAdaptiveQuestions(questions, context, n), /CLUSTER_INVALID/);
+  }), { seed: 361 });
 });

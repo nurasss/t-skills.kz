@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { requireAppUser } from "@/app/app-auth";
 import { BrandIcon } from "@/app/brand/brand-icon";
+import { paymentReturnState } from "@/lib/payment-event-policy";
 import { getViewerOrderStatus } from "@/lib/durable-store";
 
 export const metadata: Metadata = {
@@ -77,9 +78,7 @@ export default async function ThankYouPage({ searchParams }: { searchParams?: Se
   // The result comes only from the order recorded by the bank's signed
   // notification, never from the URL the buyer returns with.
   const order = orderId && orderId.length <= 80 ? await getViewerOrderStatus(viewer.userId, orderId) : null;
-  const paid = Boolean(order && (order.status === "PAID" || Number(order.entitled) === 1));
-  const waiting = Boolean(order && !paid && order.status === "PAYMENT_PENDING" && check < PENDING_MAX_CHECKS);
-  const state: "success" | "pending" | "failed" = paid ? "success" : waiting ? "pending" : "failed";
+  const state = paymentReturnState(order, check < PENDING_MAX_CHECKS);
 
   const t = kk ? THANK_T.kk : THANK_T.ru;
   const copy = t[state];

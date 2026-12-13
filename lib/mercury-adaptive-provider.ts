@@ -166,7 +166,7 @@ export function validateGeneratedAdaptiveQuestions(
   }
   const knownTraits = knownTraitSet(context);
   const seenIds = new Set<string>();
-  const seenClusters = new Set(existingQuestions.map((question) => question.semanticCluster));
+  const seenClusters = new Set(existingQuestions.map((question) => question.semanticCluster.trim()));
   const seenNormalized = new Set<string>();
   const seenTargetIntents = new Set<string>();
   const coreTexts = CORE60_BANK.map((item) => normalizeText([item.prompt, "optionA" in item ? item.optionA : "", "optionB" in item ? item.optionB : ""].join(" ")));
@@ -200,7 +200,7 @@ export function validateGeneratedAdaptiveQuestions(
     }
     if (format === "forced_choice" && new Set(parsedOptions.map((option) => option.id)).size !== 2) throw new Error("ADAPTIVE_GENERATED_OPTION_IDS_INVALID");
     if (typeof semanticIntent !== "string" || semanticIntent.trim().length < 8 || semanticIntent.length > 240) throw new Error("ADAPTIVE_GENERATED_INTENT_INVALID");
-    if (typeof semanticCluster !== "string" || semanticCluster.trim().length < 3 || semanticCluster.length > 120 || seenClusters.has(semanticCluster)) throw new Error("ADAPTIVE_GENERATED_CLUSTER_INVALID");
+    if (typeof semanticCluster !== "string" || semanticCluster.trim().length < 3 || semanticCluster.length > 120 || seenClusters.has(semanticCluster.trim())) throw new Error("ADAPTIVE_GENERATED_CLUSTER_INVALID");
     if (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new Error("ADAPTIVE_GENERATED_CONFIDENCE_INVALID");
     const targetIntent = `${targetPair({ targetTraits: targetTraits as TraitCode[] })}:${normalizeText(semanticIntent)}`;
     if (seenTargetIntents.has(targetIntent)) throw new Error("ADAPTIVE_GENERATED_SEMANTIC_DUPLICATE");
@@ -215,7 +215,7 @@ export function validateGeneratedAdaptiveQuestions(
       return normalizeText(coreText) === normalized || overlap >= 0.8;
     })) throw new Error("ADAPTIVE_GENERATED_SEMANTIC_DUPLICATE");
     seenIds.add(questionId);
-    seenClusters.add(semanticCluster);
+    seenClusters.add(semanticCluster.trim());
     seenNormalized.add(normalized);
     seenTargetIntents.add(targetIntent);
     questions.push({
