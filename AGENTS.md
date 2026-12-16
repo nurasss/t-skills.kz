@@ -2,7 +2,7 @@
 
 Руководство для ИИ-агентов и разработчиков. Сначала прочитайте раздел
 «Текущее состояние и открытые задачи» — там то, на чём остановилась работа.
-Последнее обновление: 2026-12-11.
+Последнее обновление: 2026-12-17.
 
 ---
 
@@ -22,8 +22,9 @@
   Работает **анонимно, целиком в браузере**; PDF тоже собирается в браузере.
 
 Плюс: личный кабинет, админ-консоль (`/admin`: пользователи, роли, CMS,
-промокоды, заказы, аудит, версии тестов), оплата (BCC и Stripe — сейчас
-**выключена**), экспорт/удаление данных, retention-cron.
+промокоды, заказы, аудит, версии тестов), оплата взрослого теста через BCC
+(**включена**, но доступ после оплаты пока не открывается — §10.1),
+вход через Google, экспорт/удаление данных, retention-cron.
 
 ---
 
@@ -136,13 +137,14 @@ lib/
   teen-pdf.ts            подростковый PDF (браузер) + валидация payload
   pdf-fonts.ts           URL шрифтов /fonts/*.ttf и загрузка байтов
   email.ts               письма (resend | smtp), HTML-шаблон RU/KK
-  bcc-payment.ts         Банк ЦентрКредит (MPI, P_SIGN, NOTIFY_URL)
+  bcc-payment.ts         Банк ЦентрКредит (MPI, P_SIGN, NOTIFY_URL, CLIENT_IP, M_INFO)
+  google-oauth.ts, google-account.ts   вход через Google
   security-headers.ts    CSP с nonce, заголовки безопасности
   server-auth.ts         isAdmin / isAdminAsync (роль, allowlist, RBAC)
   request-validation.ts  zod-схемы запросов
 db/index.ts              getRuntimeEnv(), getD1(), getR2(); тип OrbitaRuntimeEnv
 db/schema.ts             схема drizzle (справочно)
-drizzle/                 SQL-миграции 0000…0028 (общие для D1 и VPS SQLite)
+drizzle/                 SQL-миграции 0000…0029 (общие для D1 и VPS SQLite)
 worker/index.ts          entry Worker: CSP nonce, заголовки, scheduled retention
 public/fonts/            Roboto 400/700, Lora 400 — шрифты PDF (статика)
 scripts/                 проверки, smoke-тесты, импорт, деплой VPS
@@ -175,7 +177,7 @@ docs/                    ADR, архитектура, деплой (частич
   подтверждается, пароль заменяется непригодным (`disabled$…`), сессии
   отзываются и выдаётся ссылка сброса (`/auth?mode=reset&verified=1#token=…`).
   Повторная регистрация/повторное письмо аннулируют прежние ссылки
-  (`createAuthToken`). Проверка: `npm run test:auth-local` (15 проверок).
+  (`createAuthToken`). Проверка: `npm run test:auth-local` (17 проверок).
 - `EMAIL_PROVIDER=log` — только локально: печатает письма в лог Worker.
 - HTTP → HTTPS: Worker отвечает 308 на любой `http://` не-loopback запрос.
 
@@ -239,13 +241,17 @@ ID версий (`lib/assessment-engine.ts`, `lib/t-skills/versions.ts`,
   письмо не уходит).
 
 ### Оплата
-`PAYMENTS_ENABLED=false`, `ENTITLEMENT_MODE=beta-free`, `PAYMENT_PROVIDER=bcc`.
+Production: `PAYMENTS_ENABLED=true`, `ENTITLEMENT_MODE=payment`,
+`PAYMENT_PROVIDER=bcc`; цена взрослого теста 10 000 ₸. Подростковый тест
+бесплатный и анонимный.
 Код BCC: шлюз по умолчанию `https://3dsecure.bcc.kz/webview` (переопределяется
 `BCC_GATEWAY_URL`), `MERCH_GMT=0` (TIMESTAMP в UTC), `CURRENCY` — числовой
 ISO-код (`398`; `BCC_CURRENCY_FORMAT=alpha` → `KZT`), колбэк банка
 нормализуется обратно в `KZT`. `NOTIFY_URL` всегда с явным портом
 (`bccNotifyUrl`). CSP `form-action` разрешает порты шлюзов BCC. Секреты
-`BCC_MAC_KEY`, `BCC_TERMINAL_ID` на проде есть, **`BCC_MERCHANT_ID` нет**.
+`BCC_MAC_KEY`, `BCC_TERMINAL_ID` на проде есть, `BCC_MERCHANT_ID` — var в
+`wrangler.jsonc`. Доступ открывает только подписанный колбэк банка на
+`/api/payments/webhook`; `/thank-you` лишь показывает статус заказа из D1.
 Возвраты из админки — только Stripe; по BCC возврат делается в кабинете
 банка, колбэк `TRTYPE=14` обрабатывается. Флаг `payments_enabled` в таблице
 D1 `feature_flags` (админка) перекрывает `PAYMENTS_ENABLED`.
@@ -299,10 +305,10 @@ cd /c/dev/t-skills-build && git checkout -- . && git apply --whitespace=nowarn /
 
 | Что | Команда |
 |---|---|
-| Юнит-тесты (262 шт., ~1 мин) | `npm test` |
+| Юнит-тесты (279 шт., ~1 мин) | `npm test` |
 | Один файл | `npx tsx --test tests/auth.test.ts` |
 | Типы | `npx tsc --noEmit` |
-| Линт (есть 5 старых warning) | `npm run lint` |
+| Линт | `npm run lint` |
 | Мёртвый код | `npm run dead-code` (много старых находок вне PDF/паролей) |
 | Сборка | `npm run build` → `dist/server`, `dist/client` |
 | Локальный Worker | `npm start -- --port 8799` (нужны миграции, см. ниже) |
@@ -373,8 +379,8 @@ npx wrangler deployments status --config wrangler.jsonc --env production
   задан, деплой отменяется (ничего не меняется).
 - Секреты (только имена): `npx wrangler secret list --config wrangler.jsonc --env production`.
   Сейчас: `AUTH_RATE_LIMIT_SECRET`, `BCC_MAC_KEY`, `BCC_TERMINAL_ID`,
-  `ORBITA_ADMIN_USER_IDS`, `ORBITA_INTERNAL_TOKEN`, `PDF_SIGNING_SECRET`.
-  **Нет `RESEND_API_KEY`.**
+  `GOOGLE_CLIENT_SECRET`, `ORBITA_ADMIN_USER_IDS`, `ORBITA_INTERNAL_TOKEN`,
+  `PDF_SIGNING_SECRET`, `RESEND_API_KEY` (проверено 2026-12-17).
 - Секрет ставит пользователь сам (значения не должны проходить через агента):
   `npx wrangler secret put <NAME> --config wrangler.jsonc --env production`.
 - После деплоя проверить: `/`, `/teen`, `/auth`, `/api/health` (200,
@@ -387,62 +393,91 @@ npx wrangler deployments status --config wrangler.jsonc --env production
 
 ---
 
-## 10. Текущее состояние и открытые задачи (на 2026-12-11)
+## 10. Текущее состояние и открытые задачи (на 2026-12-17)
 
-### Сделано 2026-12-11
-- Коммиты `0c73343` (kk-PDF, письма, BCC, безопасность) и `ee1c6e9`
-  (PDF и пароли в браузере, импорт с VPS) на ветке
-  `feature/orbita-v2-core60-mercury`; вместе с почтой, подготовкой BCC и
-  локальным CI слиты в `main` через PR nurasss/t-skills.kz#1 (merge-коммит
-  `e9d6247`, local-ci зелёный). Дальше работать от `main`.
-- Задеплоено в прод: версия `0864be0b`. Проверено на t-skills.kz: страницы 200,
-  подростковый тест проходится, PDF скачивается, вход по новому протоколу работает.
-- Права админа: секрет `ORBITA_ADMIN_USER_IDS` с двумя e-mail (владелец
-  Cloudflare-аккаунта — уже `role=admin` в D1; второй ещё не зарегистрирован).
-- В D1 прода был **1 пользователь** (владелец), 0 тестов, 0 отчётов.
+### Коротко
+- Прод: версия `09a62c60` = коммит `dbf256b`. `main` впереди: `d1bc362`
+  (оптимизации) **не задеплоен**.
+- **Главная проблема:** взрослый тест платный, но банк не присылает NOTIFY,
+  поэтому оплативший не получает доступ (п. 1).
+- D1 прода: 10 пользователей, 0 заказов `PAID`, 8 `PAYMENT_PENDING`,
+  таблица `products` пустая.
 
-### 1) Почта — блокер №1 (без неё никто не завершит регистрацию)
-Статус (2026-12-11, вечер): **почта работает** — домен `t-skills.kz` в
-Resend Verified, секрет `RESEND_API_KEY` задан, задеплоена версия `e778a948`
-с `EMAIL_FROM`, письмо подтверждения регистрации доходит. `RESEND_API_KEY`
-возвращён в `secrets.required` production (п.8). **Осталось:** п.2–3 ниже —
-дубли DKIM `resend._domainkey` и `_dmarc` в DNS ещё есть (проверено по
-авторитетному NS), из-за них письма могут попадать в спам. Исходный план:
+### Сделано
+| Когда | Что | Коммиты |
+|---|---|---|
+| 12-11 | PDF и хеширование паролей перенесены в браузер, скрипт импорта с VPS | `0c73343`, `ee1c6e9` |
+| 12-11 | Почта через Resend: домен Verified, письма доходят | `f604d69` |
+| 12-11 | Подготовка BCC, локальный CI/CD вместо GitHub Actions, PR №1 слит в `main` | `7576c4c`, `e22d11a`, `e9d6247` |
+| 12-11 | e2e берёт активную teen-версию из миграций | `510e15c` |
+| 12-12 | Безопасность: захват аккаунта до регистрации, HTTP→HTTPS, `workers.dev` выключен, Next.js 16.5.1 | `9d51611` |
+| 12-12 | Вход через Google (миграция `0029`), включён в проде, проверен пользователем | `b3596e5`, `ba0bda9` |
+| 12-12 | Взрослый тест платный через BCC | `4c14fa3` |
+| 12-12 | `/thank-you` показывает реальный статус заказа, а не всегда «оплачено» | `6c3e8a2` |
+| 12-12 | В запросе BCC: `CLIENT_IP`, `M_INFO`, `LANG`, уникальный `MERCH_RN_ID` | `dbf256b` |
+| 12-13 | Оптимизация teen-потока, общий CSRF-fetch, исправлена проверка кластеров Mercury | `d1bc362` |
 
-Регион Resend **Ireland (eu-west-1)**, Return-Path `send` (MX
-`feedback.forge.rmta.net`), трекинг выключен.
-1. В Resend нажать **Auto configure** (Cloudflare) — добавит MX/TXT для
-   `send.t-skills.kz` и DKIM `resend._domainkey`.
-2. В DNS уже есть **старая** TXT `resend._domainkey.t-skills.kz` (от прежнего
-   аккаунта Resend) — её нужно **заменить**, не дублировать.
-3. В DNS **две одинаковые** записи `_dmarc` (`v=DMARC1; p=none`) — удалить одну.
-4. Дождаться **Verified**, создать API key (Sending access, домен t-skills.kz).
-5. Пользователь сам вводит ключ:
-   `npx wrangler secret put RESEND_API_KEY --config wrangler.jsonc --env production`.
-6. Задеплоить (в `wrangler.jsonc` уже добавлен
-   `EMAIL_FROM="T-Skills <noreply@t-skills.kz>"` — **в прод ещё не выкачен**).
-7. Проверить: зарегистрировать тестовый адрес, письмо должно прийти.
-8. Можно вернуть `RESEND_API_KEY` в `secrets.required` для production (его
-   временно убрали, иначе деплой блокировался).
+Решение: база остаётся на D1, на Supabase не переходим (2026-12-12).
 
-Проверка DNS снаружи (PowerShell):
-`Resolve-DnsName send.t-skills.kz -Type MX -Server 1.1.1.1`,
-`Resolve-DnsName resend._domainkey.t-skills.kz -Type TXT -Server 1.1.1.1`,
-`Resolve-DnsName _dmarc.t-skills.kz -Type TXT -Server 1.1.1.1`.
+### 1) Оплата BCC: нет NOTIFY — блокер №1
+Известно:
+- Merchant ID `OPRPOST90040501`, TID `90040501` (видны в форме оплаты).
+  Шлюз наш запрос принимает, значит подпись и MAC-ключ верные. Реально
+  открывается `3dsecure.bcc.kz:5443/cgi-bin/cgi_link`.
+- У банка есть минимальная сумма операции (значения — в переписке с банком);
+  ниже неё приходит код 57.
+- Две оплаты по 50 ₸ (заказы `700928325028`, `100069967966`) в банке прошли,
+  но NOTIFY не пришёл: заказы `PAYMENT_PENDING`, доступ не выдан.
+- Cloudflare Browser Integrity Check блокировал не-браузерные клиенты (403,
+  код 1010). Для `/api/payments/webhook` он отключён правилом Configuration
+  Rules «BCC payment webhook: allow bank server». Это не помогло: запросов
+  банка нет и в Security → Events, то есть банк NOTIFY_URL не вызывает.
+- Банк спросил, отправляли ли «данные на подключение notify»: похоже, notify
+  включается у них отдельно. Данные отправлены в чат 2026-12-12; ответа на
+  момент записи нет.
+- Телефона и `billAddrLine1` в `M_INFO` нет, сайт их не собирает.
 
-### 2) Второй администратор
-Его e-mail уже в секрете, но аккаунта ещё нет. Почта работает, поэтому
-ему достаточно зарегистрироваться и подтвердить e-mail по письму. Если письмо
-всё же не дойдёт и пользователь
-подтвердит, что человек зарегистрировался **сам**, можно подтвердить e-mail
-вручную (иначе любой, кто первым зарегистрирует этот адрес, станет админом):
+Дальше:
+1. Получить ответ банка. Если нужна форма подключения — заполнить.
+2. Если notify не включат — запрашивать статус самим (`TRTYPE=90`), нужна
+   спецификация банка.
+3. Сверить в кабинете банка **три заказа по 10 000 ₸** (два от 12-12, один от
+   12-14): если деньги списаны, выдать доступ через `/admin` или вернуть.
+   По двум оплатам 50 ₸ — то же.
+4. После починки: оплата на небольшую сумму → `PAID` и доступ → возврат в
+   кабинете банка → `REFUNDED`.
 
-```sql
-UPDATE auth_credentials SET email_verified_at = strftime('%s','now')*1000
-WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
-```
+Пользователь 2026-12-12 решил оставить тест платным, несмотря на проблему.
+Временная цена — строка в D1 `products` (`test_id='t-skills'`,
+`amount_minor`); без неё 10 000 ₸. Если понадобится заново собрать MAC-ключ из
+компонентов, пользователь сам запускает
+`node scripts/bcc-set-secrets.mjs --terminal 90040501`.
 
-### 3) Вернуть старые аккаунты (с VPS)
+### 2) Выкатить `d1bc362`
+Прошло: типы, 279 тестов, сборка, bcc/auth/google-local, e2e; подбор профессий
+совпал со старым кодом на 433 892 комбинациях. **Не проверено:** `/teen` в
+браузере, а логика этой страницы переписана. Пройти тест до конца, скачать PDF,
+затем `npm run ci:deploy` с согласия пользователя.
+
+### 3) Сделать платным подростковый тест
+Пользователь просил, не начато. Сейчас `/teen` анонимный и считается целиком в
+браузере, поэтому нужны вход в аккаунт и проверка доступа на сервере. Имеет
+смысл после п. 1.
+
+### 4) Юридические документы и Google
+- Черновик политики: `docs/legal/privacy-policy-draft.md`. Нужны реквизиты
+  оператора от пользователя и проверка юриста; на `/privacy` пока заглушка.
+- Google отклонил проверку бренда из-за этой заглушки, OAuth-приложение в
+  режиме Testing (входят только тестовые пользователи). После публикации
+  политики: Branding → «I have fixed», затем Publish app.
+- `npm run deploy:config-check` не проходит: не заданы `SECURITY_CONTACT_EMAIL`,
+  `SUPPORT_CONTACT`, `LEGAL_*`, `LEGAL_DOCUMENTS_APPROVED=false`. Последний
+  прогон также показал `DEPLOY_CONFIG_EMAIL_FROM_MISSING`. В локальном CI этот
+  шаг не блокирует. Значения юрлица не выдумывать.
+- Открытый вопрос: требования РК о хранении персональных данных в стране (D1
+  находится в Европе) — к юристу.
+
+### 5) Вернуть старые аккаунты (с VPS)
 Все аккаунты/тесты/отчёты до переезда — только в SQLite на старом VPS
 (IP у владельца; Docker-том `vps_tskills-data` → `/data/app.db`; бэкапы
 `/opt/t-skills-backups/*.tgz`, `~/t-skills-backups/app-pre-teen-20260926.db`).
@@ -464,99 +499,39 @@ WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<email>'));
 5. `npx wrangler d1 execute DB --remote --config wrangler.jsonc --env production --file vps-accounts.sql`
 6. Проверить количества; удалить `vps-accounts.sql` и архив.
 7. Перенесённые пользователи при входе получат «задайте новый пароль» →
-   письмо сброса (нужен п.1 — почта).
+   письмо сброса (почта работает).
 
 Если VPS недоступен — снимки/бэкапы у хостинг-провайдера.
 
-### 4) Оплата через BCC
-**Статус 2026-12-12: взрослый тест в проде платный (10 000 ₸).** Merchant
-ID `OPRPOST90040501`, TID `90040501` (из письма банка «FW: выдача терминала
-T-SKILLS»; оба значения и так видны в форме оплаты). Шлюз принимает наш
-запрос; реально открывается `3dsecure.bcc.kz:5443/cgi-bin/cgi_link`.
-- **У банка есть минимальная сумма операции** (значения — в переписке с
-  банком). Пробы на 10 ₸ давали код 57; проба на **50 ₸ прошла** в банке (заказ
-  `700928325028`), но сайт не получил NOTIFY и доступ не выдал.
-- Причина (вероятная): Cloudflare **Browser Integrity Check** отвечал
-  `403 error code: 1010` на не-браузерные клиенты (`Java/…` UA) — сервер
-  банка не доходил до Worker. Создано правило Cloudflare → Rules →
-  Configuration Rules «BCC payment webhook: allow bank server»:
-  `http.request.uri.path eq "/api/payments/webhook"` → Browser Integrity
-  Check **Off**. После него Java-клиент доходит (остальные пути — 403).
-  **Но вторая оплата 50 ₸ (заказ `100069967966`) тоже не дала NOTIFY**, а
-  в Security → Events нет ни одного запроса банка (ни заблокированного, ни
-  пропущенного) — банк сейчас **вообще не вызывает NOTIFY_URL**. Нужно от
-  банка: включить серверное уведомление для терминала (или узнать адрес/
-  формат) либо спецификацию запроса статуса заказа (TRTYPE=90), чтобы сайт
-  сам спрашивал банк. Пока этого нет, оплаченные заказы не открывают доступ.
-  2026-12-12 банк спросил, отправляли ли «данные на подключение notify» —
-  значит, notify у них включается отдельно; данные (терминал, Merchant ID,
-  NOTIFY_URL, BACKREF) отправлены в чат с банком, ждём ответа.
-- С `dbf256b` (версия `09a62c60`) запрос TRTYPE=1 передаёт, как просил банк
-  при приёмке тест-кейсов: `CLIENT_IP` (из `cf-connecting-ip`), `M_INFO`
-  (base64 JSON с данными браузера, заполняется в браузере), `LANG=ru`,
-  уникальный 16-символьный `MERCH_RN_ID`. Телефона и `billAddrLine1` в
-  `M_INFO` нет — сайт их не собирает.
-- На отказы банк NOTIFY не присылал; заказы остаются `PAYMENT_PENDING`,
-  `/thank-you` через ~1 мин показывает «Оплата не прошла». Временная цена делается
-строкой в D1 `products` (`test_id='t-skills'`, `amount_minor`), удалить —
-вернётся 10 000 ₸. Ключ из компонентов (если понадобится) — пользователь
-сам: `node scripts/bcc-set-secrets.mjs --terminal 90040501`.
-
-Исходный план подготовки (выполнен, кроме п.2–3):
-Код подготовлен (валюта `398`, CSP для портов шлюза, валидатор разрешает
-`PAYMENTS_ENABLED=true` только с полным набором BCC), локальный прогон
-`npm run test:bcc-local` — 25/25.
-1. От банка: `BCC_MERCHANT_ID`; боевой URL шлюза (в коде по умолчанию
-   `/webview`, тестовый скрипт ходит в `test3ds.bcc.kz:5445/cgi-bin/cgi_link`);
-   формат `CURRENCY` (`398` или `KZT`); алгоритм MAC (по умолчанию SHA-1);
-   нужны ли поля `LANG`, `CLIENT_IP`, `M_INFO`, `MK_TOKEN` (тестовый скрипт их
-   шлёт, сайт — нет); реквизиты тестового терминала.
-2. Тест на стенде банка: пользователь сам задаёт `BCC_TEST_MAC_KEY` и
-   запускает `scripts/run_bcc_test_cases.py`; пересобрать
-   `BCC_eCommerce_TestCases_T-Skills.xlsx` (старый недостоверен), отдать банку.
-3. Юр. значения (`SUPPORT_CONTACT`, `LEGAL_*`, `SECURITY_CONTACT_EMAIL`) и
-   `LEGAL_DOCUMENTS_APPROVED=true` — даёт пользователь.
-4. Production в `wrangler.jsonc`: `PAYMENTS_ENABLED=true`,
-   `ENTITLEMENT_MODE=payment`, `BCC_MERCHANT_ID`, при необходимости
-   `BCC_GATEWAY_URL`/`BCC_CURRENCY_FORMAT`; в `secrets.required` добавить
-   `BCC_MAC_KEY`, `BCC_TERMINAL_ID`. Убедиться, что на проде боевой MAC-ключ
-   (пользователь сам: `wrangler secret put BCC_MAC_KEY`).
-   `npm run deploy:config-check` должен пройти.
-5. Цена: по умолчанию 10 000 ₸ (`ASSESSMENT_PRICE_MINOR` не задан, таблица
-   `products` пустая) — подтвердить.
-6. Деплой → реальная оплата на минимальную сумму → заказ `PAID`, доступ к
-   тесту выдан → возврат в кабинете банка → заказ `REFUNDED`.
-
-### 5) Безопасность (аудит 2026-12-12)
-Исправлено в коде: захват аккаунта до регистрации, HTTP без переадресации,
-второй публичный адрес `workers.dev`, Next.js 16.5.1, личные данные/IP в
-файлах репозитория (в истории git остаются). Осталось — делает пользователь:
+### 6) Безопасность и DNS — делает пользователь
 - **Репозиторий GitHub публичный** — сделать приватным (в истории — IP VPS,
-  личный e-mail владельца, детали инфраструктуры).
-- Cloudflare: SSL/TLS → Edge Certificates → **Always Use HTTPS**; Security →
-  WAF → **Rate limiting rule** на `/api/*` (Free: одно правило) — иначе можно
-  исчерпать дневные лимиты Free (100k запросов Worker, 100k записей D1).
+  личный e-mail, детали инфраструктуры).
+- Cloudflare: **Always Use HTTPS** и **Rate limiting rule** на `/api/*`
+  (иначе можно исчерпать дневные лимиты Free).
 - 2FA на Cloudflare, GitHub, Resend.
+- DNS: по две записи TXT у `resend._domainkey` и `_dmarc` (проверено
+  2026-12-17). Удалить старый DKIM прежнего аккаунта Resend и лишний
+  `_dmarc`, иначе письма могут попадать в спам.
 - Старый VPS: закрыть SSH или выключить после переноса аккаунтов.
-- `zod` 3.x: advisory про исчерпание памяти лечится только v4 (смягчено
-  лимитами размера тела запроса) — отдельная задача.
-- Нет `/.well-known/security.txt` и `SECURITY_CONTACT_EMAIL`.
 
-### 6) Известные проблемы (не блокеры)
-- `npm run deploy:config-check` падает на текущем `wrangler.jsonc`: нет
-  `SECURITY_CONTACT_EMAIL`, 16 юридических значений (`SUPPORT_CONTACT`,
-  `LEGAL_*`), `LEGAL_DOCUMENTS_APPROVED=false` в production, нет
-  `RESEND_API_KEY` в `secrets.required`. Значения юрлица не выдумывать — их даёт
-  пользователь (можно как vars или как секреты в `secrets.required`).
-- `BCC_eCommerce_TestCases_T-Skills.xlsx` (не в git, см. §10.4) собран старой версией
-  `scripts/run_bcc_test_cases.py`, которая при отсутствии ответа шлюза писала
-  «успех» (`RC=00`). Перед отправкой в банк — перепроверить/пересобрать.
-  Скрипт теперь берёт ключ из `BCC_TEST_MAC_KEY`, TLS проверяется по умолчанию.
-- Почтовый контейнер `t-skills-mail:vps` (docker-compose VPS) не имеет
-  исходников сборки в репозитории.
+### 7) Второй администратор
+Его e-mail в секрете `ORBITA_ADMIN_USER_IDS`; зарегистрировался ли он — не
+проверено. Ему нужно зарегистрироваться самому и подтвердить e-mail по письму.
+Вручную в БД почту подтверждать только если пользователь подтвердил, что
+аккаунт создал именно этот человек: иначе админом станет тот, кто первым займёт
+адрес.
+
+### 8) Известные проблемы (не блокеры)
+- `zod` 3.x: advisory про исчерпание памяти лечится только v4 (смягчено
+  лимитами размера тела запроса).
+- Нет `/.well-known/security.txt`.
+- `BCC_eCommerce_TestCases_T-Skills.xlsx` (не в git) собран старой версией
+  `scripts/run_bcc_test_cases.py`, которая без ответа шлюза писала «успех».
+  Банк эти тест-кейсы принял, но как доказательство они ненадёжны.
+- Образ `t-skills-mail:vps` не имеет исходников сборки в репозитории.
 - README/RUNBOOKS/DEPLOYMENT_EVIDENCE описывают VPS как прод — устарело.
-- Старые клиенты с закэшированным JS при входе получат 422 «Проверьте
-  заполненные поля» (нет `password_proof`) — решается обновлением страницы.
+- Старые клиенты с закэшированным JS при входе получат 422 (нет
+  `password_proof`) — решается обновлением страницы.
 
 ---
 
